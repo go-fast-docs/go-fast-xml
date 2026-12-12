@@ -267,7 +267,8 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 // where the image stood, with the image block's location and Display
 // reason; its
 // AttrAttribute is the name of the attribute or child element the
-// format keeps the text in (the README, "Without images").
+// format keeps the text in. The other blocks are those of a reading
+// with images, in the same order (the README, "Without images").
 func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	return e.extract(ctx, r, size, opts, nil)
 }

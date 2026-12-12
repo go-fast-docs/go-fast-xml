@@ -49,9 +49,9 @@ const (
 // Options are the engine's settings.
 type Options struct {
 	Spans bool
-	// NoImages: an image rule makes no image block, and the image's
+	// NoImages: an image rule gives no image block, and the image's
 	// alternative text (the rule's "alt") is a note of type attribute
-	// where the image stood (altNote): core's ImagesNone.
+	// where the image stood (altNotes): core's ImagesNone.
 	NoImages bool
 	// Child hands over the content of a "document" rule's element; it
 	// returns the document to list in Children and whether it was
@@ -285,14 +285,6 @@ type frame struct {
 	// element's text when it ends.
 	with []string
 	part *gofastcore.Part
-	// An image read with Options.NoImages, whose alternative text is a
-	// note where the image stood (altNote), which spans the start tag
-	// (tagEnd, below) until the image ends. altRef: the note. altID:
-	// while the text is awaited from a child, the scope by which the
-	// blocks made inside the image before it follow the note (see
-	// follow).
-	altRef blockRef
-	altID  uint64
 
 	// kids: the children that came from this section; secFirst and
 	// secHead: its first block and first heading.
@@ -416,6 +408,9 @@ type Engine struct {
 	docs                           bool
 	doc                            *docCap
 	scratchTag                     []byte
+
+	// images: the image blocks made with Options.NoImages (altNotes).
+	images []imageAt
 
 	com      generic.Builder
 	inCom    bool
@@ -1611,25 +1606,6 @@ func (e *Engine) applyOwn(f *frame) {
 
 func (e *Engine) startImage(f *frame, el *xmlread.Element) {
 	r := f.rule
-	if e.opts.NoImages {
-		// No image block. The alternative text, text the author wrote,
-		// is kept: a note where the image stood (core's ImagesNone).
-		if r.Alt == nil {
-			return
-		}
-		f.tagEnd = el.End
-		if alt, ok := e.resolve(f, r.Alt, "", useAlt); ok {
-			e.altNote(f, alt)
-		} else {
-			// Read from a child: what the image's other children give
-			// before it comes follows the note, as it follows the image
-			// block, which is made here.
-			e.nextID++
-			f.altID = e.nextID
-			e.scopes = append(e.scopes, f.altID)
-		}
-		return
-	}
 	id, _ := e.resolve(f, r.ID, "", useID)
 	alt := ""
 	if r.Alt != nil {
@@ -1638,47 +1614,74 @@ func (e *Engine) startImage(f *frame, el *xmlread.Element) {
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{ID: id, Href: e.linkHref(f)},
 		Loc: gofastcore.Location{Offset: el.Start, Length: el.End - el.Start}}
 	f.ref = e.add(b, f, true)
+	if e.opts.NoImages && f.ref.ok() {
+		// The image is read as it is with images, block and all, so that
+		// everything its rule reads (below) is read and nothing around
+		// it changes; when the reading is over the block gives way to the
+		// note of its alternative text, or to nothing (altNotes).
+		e.images = append(e.images, imageAt{f.ref, r})
+	}
 }
 
-// altNote gives the alternative text of the image of frame f, read with
-// Options.NoImages, as a note where the image stood: of type attribute,
-// with the name the format has for the text in "attribute" (the
-// attribute or the child element the rule's "alt" reads), at the
-// image's location, with its anchor and with the Display reason the
-// image block carries (the frame's: its rule's "display" and that of
-// the elements around it), once. The image's own "attrs" say what the
-// image is, and go with the image block only, as its address and the
-// link it stands in do. An image with no alternative text, or one that
-// is empty or white space alone (a value is cleaned before it comes
-// here), gives no note.
-func (e *Engine) altNote(f *frame, text string) {
-	id := f.altID
-	if id != 0 {
-		e.altScopeEnd(f)
-	}
-	if text == "" || f.altRef.ok() {
+// imageAt is an image block made with Options.NoImages, and its rule.
+type imageAt struct {
+	ref  blockRef
+	rule *profile.Rule
+}
+
+// altNotes ends a reading with Options.NoImages (core's ImagesNone): each
+// image block becomes the note that keeps its alternative text, where
+// the image stood, or, with no alternative text (none read, an empty
+// one, white space alone: a value is cleaned before it is a block's
+// text), is taken out. before runs before the blocks are put in order
+// (order), while the references to them hold, and after runs after it.
+//
+// The note is of type attribute, with the name the format has for the
+// text in "attribute" (the attribute or the child element the rule's
+// "alt" reads). It is the image block in all else that is not the
+// image's own: its location, anchor and Display reason, its place among
+// the blocks (after the table for an image in a cell, after the note
+// for one in a note), and the Attrs every block has from the elements
+// around it (anchor_parent, a rule's "mark", a container's "attrs" on
+// its first block). What is the image's own goes with the image block:
+// Image (the rule's "id", the address of a link it stands in) and the
+// keys of the rule's own "attrs" (a key an element around the image
+// also gives is taken out with them).
+//
+// So a reading without images gives the blocks a reading with images
+// gives, each image block replaced by its note or left out, and
+// nothing else: every value the image's rule reads from an attribute or
+// from a child element ("id", "alt", "anchor", "attrs", "mark",
+// "extra") is read by the rule in both, a child read for one is not
+// read again as text, and the text budget is charged the same, so that
+// a reading cut short stops at the same block.
+func (e *Engine) altNotes(before bool) {
+	if before {
+		for _, x := range e.images {
+			b := x.ref.get()
+			b.Image = nil
+			if b.Text == "" {
+				continue // stays an image block, taken out below
+			}
+			b.Kind = gofastcore.KindNote
+			for _, a := range x.rule.Attrs {
+				delete(b.Attrs, a.Key)
+			}
+			if b.Attrs == nil {
+				b.Attrs = map[string]string{}
+			}
+			b.Attrs[gofastcore.AttrNoteType] = gofastcore.NoteAttribute
+			b.Attrs[generic.AttrAttribute] = altName(x.rule.Alt)
+		}
 		return
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
-		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, generic.AttrAttribute: altName(f.rule.Alt)},
-		Loc:   gofastcore.Location{Offset: f.start, Length: max(f.tagEnd-f.start, 0)}}
-	own := f.own
-	f.own = nil
-	f.altRef = e.add(b, f, true)
-	f.own = own
-	e.placed(id, f.altRef)
-}
-
-// altScopeEnd ends the scope startImage opened for an alternative text
-// awaited from a child: the text came, or the image ended without it,
-// and then the blocks made inside the image stay where they are. The
-// callers test f.altID first, so that an element with no such scope,
-// which is nearly every one, pays a comparison and no call.
-func (e *Engine) altScopeEnd(f *frame) {
-	if i := slices.Index(e.scopes, f.altID); i >= 0 {
-		e.scopes = slices.Delete(e.scopes, i, i+1)
+	if len(e.images) == 0 {
+		return
 	}
-	f.altID = 0
+	for _, p := range e.Parts() {
+		p.Blocks = slices.DeleteFunc(p.Blocks, func(b gofastcore.Block) bool { return b.Kind == gofastcore.KindImage })
+	}
+	e.images = nil
 }
 
 // altName is the name the format has for an image's alternative text:
@@ -2298,9 +2301,6 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 	if e.label != nil && e.label.depth >= n-1 {
 		e.flushLabel() // a label whose container ends with no block after it
 	}
-	if f.altID != 0 {
-		e.altScopeEnd(f)
-	}
 	e.release(f)
 	if f.suspended || f.outOfLine {
 		e.cur = f.resume
@@ -2564,9 +2564,7 @@ func (e *Engine) fill(o *frame, s *slot, v string) {
 			o.ref.get().Marker = v
 		}
 	case useAlt:
-		if e.opts.NoImages {
-			e.altNote(o, v)
-		} else if o.ref.ok() && !e.out.Stopped {
+		if o.ref.ok() && !e.out.Stopped {
 			if e.out.Budget.Take(len(v)) {
 				o.ref.get().Text = v
 			} else {
@@ -2755,13 +2753,9 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 			}
 		}
 	case profile.AsImage:
-		// The image block, or with Options.NoImages the note of its
-		// alternative text, spans the whole element.
-		for _, r := range [2]blockRef{f.ref, f.altRef} {
-			if r.ok() {
-				l := r.get()
-				l.Loc.Length = max(end-l.Loc.Offset, 0)
-			}
+		if f.ref.ok() {
+			l := f.ref.get()
+			l.Loc.Length = max(end-l.Loc.Offset, 0)
 		}
 	case profile.AsMetadata:
 		v := f.val
@@ -3049,7 +3043,9 @@ func (e *Engine) Finish(end int64) {
 	e.flushStray()
 	e.flushLabel()
 	e.flushExtra()
+	e.altNotes(true)
 	e.order()
+	e.altNotes(false)
 }
 
 // Counts returns the control characters removed in

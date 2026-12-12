@@ -2,6 +2,8 @@ package gofastxml
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,6 +21,115 @@ func altNotes(bs []gofastcore.Block) []gofastcore.Block {
 		}
 	}
 	return out
+}
+
+// imagesNoneDiffers compares a document read with images and the same
+// input read with ImagesNone, part by part: the second must have the
+// blocks of the first, in order, each image block replaced by the note
+// of its alternative text (the same text, location, marker and Display
+// reason; of its Attrs the two of an attribute note, and no key or
+// value the image block has not) or, with no alternative text, left
+// out, and no other difference. It returns the first difference, or "".
+func imagesNoneDiffers(on, none *gofastcore.Document) string {
+	if len(on.Parts) != len(none.Parts) {
+		return fmt.Sprintf("%d parts with images, %d without", len(on.Parts), len(none.Parts))
+	}
+	for pi := range on.Parts {
+		var want []gofastcore.Block
+		for _, b := range on.Parts[pi].Blocks {
+			if b.Kind == gofastcore.KindImage && b.Text == "" {
+				continue
+			}
+			want = append(want, b)
+		}
+		got := none.Parts[pi].Blocks
+		if len(got) != len(want) {
+			return fmt.Sprintf("part %d: %d blocks without images, want %d", pi+1, len(got), len(want))
+		}
+		for i, w := range want {
+			g := got[i]
+			if w.Kind == gofastcore.KindImage {
+				if g.Kind != gofastcore.KindNote || g.Image != nil || g.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute || g.Attrs[AttrAttribute] == "" {
+					return fmt.Sprintf("part %d block %d: %+v, want the note of the image %+v", pi+1, i, g, w)
+				}
+				for k, v := range g.Attrs {
+					if x, ok := w.Attrs[k]; k != gofastcore.AttrNoteType && k != AttrAttribute && (!ok || x != v) {
+						return fmt.Sprintf("part %d block %d: the note has %s=%q, the image block %q", pi+1, i, k, v, x)
+					}
+				}
+				g.Kind, g.Image, g.Attrs = w.Kind, w.Image, w.Attrs
+			}
+			if !reflect.DeepEqual(g, w) {
+				return fmt.Sprintf("part %d block %d: without images %+v, with images %+v", pi+1, i, g, w)
+			}
+		}
+	}
+	return ""
+}
+
+// TestImagesNoneReadsWhatTheImageRuleReads: with ImagesNone the image's
+// rule reads what it reads with images, so that a child element it
+// reads for the image (its address, a value of its Attrs) is not read
+// again as text, and the blocks are those of a reading with images, the
+// image blocks replaced by their notes or left out. Before, the url of
+// an RSS image, the image block's Image.ID with images, was a paragraph
+// holding the address with ImagesNone, and so was any child an image
+// rule's "id" reads.
+func TestImagesNoneReadsWhatTheImageRuleReads(t *testing.T) {
+	none := &gofastcore.Options{Images: gofastcore.ImagesNone}
+	t.Run("feed", func(t *testing.T) {
+		src := `<rss version="2.0"><channel><title>Feed</title><description>D.</description>` +
+			`<image><url>https://example.com/logo.png</url><title>The logo of the feed</title><link>https://example.com/</link><width>88</width><description>About the logo</description></image>` +
+			`<image><url>https://example.com/no-title.png</url><link>https://example.com/</link></image>` +
+			`<item><title>One</title><description>Text of one.</description></item></channel></rss>`
+		read := func(opts *gofastcore.Options) *gofastcore.Document {
+			doc, err := ExtractBytes(context.Background(), []byte(src), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := doc.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			return doc
+		}
+		on, off := read(nil), read(none)
+		if bad := imagesNoneDiffers(on, off); bad != "" {
+			t.Errorf("%s\nwith images:\n%s\nwithout:\n%s", bad, brief(blocks(on)), brief(blocks(off)))
+		}
+		text := off.Text()
+		for _, s := range []string{"logo.png", "no-title.png", "88", "About the logo"} {
+			if strings.Contains(text, s) {
+				t.Errorf("%q, a value of the image, is in the text with ImagesNone:\n%s", s, brief(blocks(off)))
+			}
+		}
+		if n := strings.Count(text, "The logo of the feed"); n != 1 {
+			t.Errorf("the alternative text is %d times in the text", n)
+		}
+	})
+	t.Run("profile", func(t *testing.T) {
+		prof := head("claims", `{"root": "doc"}`) + `"rules": [
+			{"match": "p", "as": "block", "kind": "paragraph"},
+			{"match": "sec", "as": "transparent", "attrs": {"x.sec": {"attr": "n"}}, "mark": {"x.in": {"attr": "n"}}},
+			{"match": "lab", "as": "label"},
+			{"match": "figure", "as": "image", "id": {"child": "file"}, "alt": {"child": "desc"}, "anchor": {"attr": "id"},
+				"attrs": {"x.size": {"child": "size"}, "x.kind": {"attr": "kind"}}},
+			{"match": "cap", "as": "block", "kind": "caption"},
+			{"match": "/doc", "as": "transparent"}]}`
+		src := `<doc><p>Text.</p>` +
+			`<sec n="1"><figure id="f1" kind="photo"><cap>Cap 1</cap><size>10x20</size><file>a.png</file><desc>A harbour</desc></figure><p>After one.</p></sec>` +
+			`<sec n="2"><figure id="f2" kind="map"><file>b.png</file><size>30x40</size></figure><p>After two.</p></sec>` +
+			`<sec n="3"><lab>3.</lab><figure><desc>A bridge</desc><file>c.png</file></figure><p>End.</p></sec></doc>`
+		on, off := extractWith(t, prof, src, nil), extractWith(t, prof, src, none)
+		wantBrief(t, on, "paragraph:Text.\nimage:A harbour\ncaption:Cap 1\nparagraph:After one.\nimage:\nparagraph:After two.\nparagraph:3.\nimage:A bridge\nparagraph:End.\n")
+		wantBrief(t, off, "paragraph:Text.\nnote:A harbour\ncaption:Cap 1\nparagraph:After one.\nparagraph:After two.\nparagraph:3.\nnote:A bridge\nparagraph:End.\n")
+		if bad := imagesNoneDiffers(on, off); bad != "" {
+			t.Errorf("%s\n%s", bad, dump(off))
+		}
+		n := blocks(off)[1]
+		if n.Attrs["x.size"] != "" || n.Attrs["x.kind"] != "" || n.Attrs["x.sec"] != "1" || n.Attrs["x.in"] != "1" || n.Attrs[AttrAttribute] != "desc" || n.Loc.Anchor != "f1" {
+			t.Errorf("note %+v", n)
+		}
+	})
 }
 
 // TestImagesNoneKeepsAlternativeText: with Options.Images = ImagesNone
