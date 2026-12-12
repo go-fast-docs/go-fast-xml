@@ -261,6 +261,13 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 //     the bytes not UTF-8, one that could not be recognised.
 //   - ErrLimitExceeded: the input is larger than Limits.MaxInputBytes.
 //   - ErrNoPartsSelected: Options.Parts does not select part 1.
+//
+// With Options.Images set to ImagesNone a profile makes no image block,
+// and an image's alternative text is kept as a note of type attribute
+// where the image stood, with the image block's location and Display
+// reason; its
+// AttrAttribute is the name of the attribute or child element the
+// format keeps the text in (the README, "Without images").
 func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	return e.extract(ctx, r, size, opts, nil)
 }
