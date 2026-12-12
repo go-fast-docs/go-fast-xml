@@ -189,6 +189,23 @@ func FuzzProfile(f *testing.F) {
 		if bad := sharedMergeCell(doc); bad != "" {
 			t.Fatal(bad)
 		}
+		// With ImagesNone: a valid document with no image block (an
+		// image's alternative text is a note where the image stood).
+		opts.Images = gofastcore.ImagesNone
+		doc, err = x.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts)
+		if err != nil {
+			t.Fatalf("with ImagesNone: error %v", err)
+		}
+		if err := doc.Validate(); err != nil {
+			t.Fatalf("with ImagesNone: invalid: %v", err)
+		}
+		for _, part := range doc.Parts {
+			for _, b := range part.Blocks {
+				if b.Kind == gofastcore.KindImage {
+					t.Fatalf("with ImagesNone: an image block %+v", b)
+				}
+			}
+		}
 	})
 }
 
