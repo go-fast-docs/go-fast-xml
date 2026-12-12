@@ -82,12 +82,29 @@ jobs:
             exit 1
           fi
 
+  # A pull request adds its entry as a file of its own in changelog.d and
+  # leaves CHANGELOG.md alone, so that two pull requests never edit the
+  # same lines; a release joins the files (changelog.d/README.md). The
+  # merge commit of the pull request is compared with the branch it goes
+  # into, its first parent.
+  changelog:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: The scripts work
+        run: .github/scripts/test-changelog.sh
+      - name: CHANGELOG.md is added to only by a release
+        run: .github/scripts/check-changelog.sh HEAD^1 HEAD
+
   # The one check of this workflow that the branch ruleset requires: every
   # job above passed or was skipped. Matrix entries name versions, which
   # change; this name does not.
   checks-ok:
     if: always()
-    needs: [staticcheck, govulncheck, api]
+    needs: [staticcheck, govulncheck, api, changelog]
     runs-on: ubuntu-latest
     permissions:
       actions: read
