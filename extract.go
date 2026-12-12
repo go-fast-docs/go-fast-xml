@@ -45,7 +45,9 @@ const (
 	// of their ancestor: their text is kept, their tags and attributes
 	// are not read.
 	MaxDepth = xmlscan.DefaultMaxDepth
-	// MaxAttributes bounds the attributes read from one element.
+	// MaxAttributes bounds the attributes read from one element. A
+	// namespace declaration past the bound is still bound, and counted
+	// with the attributes cut, as it is not given as an attribute.
 	MaxAttributes = xmlscan.DefaultMaxAttrs
 	// MaxTagBytes bounds one tag, processing instruction, character
 	// reference or document type declaration. A larger one is cut there

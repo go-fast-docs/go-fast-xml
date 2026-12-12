@@ -344,7 +344,7 @@ Fixed bounds of this library; those named are exported constants. Each cut is `l
 | Bound | Value | What happens past it |
 |---|---|---|
 | `MaxDepth` | 512 | deeper elements are read as part of their ancestor: their text is kept, their tags and attributes are not read. Element nesting never recurses on the Go stack |
-| `MaxAttributes` | 1,024 per element | later attributes are not read |
+| `MaxAttributes` | 1,024 per element | later attributes are not read; a namespace declaration among them is still bound, and counted with them, as it is not given as an attribute |
 | `MaxTagBytes` | 16 MiB | a larger construct is cut there, and reading goes on after it. A start tag keeps its name and its attributes as far as the bound holds them (a value that does not fit is cut, and the attributes after it are kept as far as there is room); the rest of the tag is not read. An end tag with a longer name still closes its element. A processing instruction is cut to the bound. A character reference longer than the bound (written with that many digits) is kept as written, as text. A document type declaration is cut there: what it declares past the bound (entities among them) is not read |
 | `MaxNameBytes` | 256 | an element or attribute name in `Attrs` is cut |
 | `MaxPathBytes` | 4 KiB (256 × 16) | `Loc.Element` is cut at a `/` |
