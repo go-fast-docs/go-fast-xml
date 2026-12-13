@@ -177,7 +177,13 @@ Keys any block-making or container rule may carry:
   Service-Public `Condition`).
 - `display`: `{"attr": "…", "in": ["…"], "reason": "hidden"}` (or
   `"no_ink"`) where the schema has a switch that declares content not
-  shown.
+  shown. Every block made by the element or inside it carries the
+  reason, the notes of type `attribute` among them (an attribute of an
+  element with no rule, an `inline` rule's `title`): such a note has no
+  reason of its own. An `inline` rule takes no `display`. Where the
+  element is taken into the text of the block it stands in (a paragraph
+  in a cell) it makes no block, and that block does not carry the
+  reason; the blocks inside the element do.
 - `extra` **(added)**: `{"key": value source}` copied to
   `Metadata.Extra`, for values of an element that has a rule of another
   kind (the root's attributes).
