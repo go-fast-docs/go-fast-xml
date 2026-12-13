@@ -1,29 +1,24 @@
 name: macOS
 
-# The tests on macOS, kept out of ci.yml. GitHub's macOS arm64 runners
-# are scarce: a pull request could wait 15 to 45 minutes for one, and
-# then ci-ok, which reads every job of its own run, failed with nothing
-# failed. Here, in a workflow of its own, macOS is not a gate: no
-# required check waits for it, and a job that got no runner says nothing
-# about the code. A job that ran and failed is a real failure, to be
-# fixed as any other. It runs on each pull request and every night on
-# main, not on a push: the nightly run catches what was merged before
-# its pull request's macOS job ran.
+# The tests on macOS, kept out of ci.yml. They run weekly on main, on
+# Monday, and when the workflow is started by hand (gh workflow run
+# macos.yml); not on a pull request and not on a push. GitHub's macOS
+# arm64 runners are scarce: when they were jobs of ci.yml, a pull
+# request could wait 15 to 45 minutes for one, and ci-ok, which reads
+# every job of its own run, then failed with nothing failed. And a macOS
+# minute costs ten times a Linux one: until 2026-12-13 these tests ran
+# for every commit of every pull request and every night. macOS is never
+# a gate: no required check waits for it, and a job that got no runner
+# says nothing about the code. A job that ran and failed is a real
+# failure, to be fixed as any other.
 
 on:
-  pull_request:
   schedule:
-    - cron: '47 8 * * *'
+    - cron: '47 8 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: read
-
-# A newer commit of a pull request cancels the run of the commit before,
-# whether it is still waiting for a runner or running.
-concurrency:
-  group: macos-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:

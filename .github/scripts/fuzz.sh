@@ -13,7 +13,7 @@ set -uo pipefail
 pkg=$1 target=$2 time=$3 corpus=$4 tags=${5:-}
 case $time in
 '' | *[!0-9a-z.]*)
-	echo "::error::fuzz time '$time': a -fuzztime such as 20m" >&2
+	echo "::error::fuzz time '$time': a -fuzztime such as 10m" >&2
 	exit 2
 	;;
 esac
