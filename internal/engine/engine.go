@@ -411,6 +411,8 @@ type Engine struct {
 
 	// images: the image blocks made with Options.NoImages (altNotes).
 	images []imageAt
+	// imageOnly: the parts of pictures alone (picturesAlone).
+	imageOnly []*gofastcore.Part
 
 	com      generic.Builder
 	inCom    bool
@@ -1621,6 +1623,40 @@ func (e *Engine) startImage(f *frame, el *xmlread.Element) {
 		// note of its alternative text, or to nothing (altNotes).
 		e.images = append(e.images, imageAt{f.ref, r})
 	}
+}
+
+// picturesAlone ends a reading by noting the parts of pictures alone:
+// those that have an image block and no block of another kind. It runs
+// before altNotes, while an image is an image block whatever
+// Options.NoImages says, so that it finds the same parts with images
+// and without: an image's alternative text is the image's, not text of
+// the part, whether it is the text of an image block or, with
+// NoImages, a note, and a part whose images have none, which has no
+// block left with NoImages, is still a part of pictures.
+func (e *Engine) picturesAlone() {
+	for _, p := range e.Parts() {
+		if len(p.Blocks) == 0 {
+			continue
+		}
+		alone := true
+		for i := range p.Blocks {
+			if p.Blocks[i].Kind != gofastcore.KindImage {
+				alone = false
+				break
+			}
+		}
+		if alone {
+			e.imageOnly = append(e.imageOnly, p)
+		}
+	}
+}
+
+// ImageOnly reports whether p is a part of pictures alone: every block
+// the reading gave it is an image block (with Options.NoImages, would
+// be one), and there is at least one. The caller gives it
+// part.image_only. It is known when the reading is over (Finish).
+func (e *Engine) ImageOnly(p *gofastcore.Part) bool {
+	return slices.Contains(e.imageOnly, p)
 }
 
 // imageAt is an image block made with Options.NoImages, and its rule.
@@ -3043,6 +3079,7 @@ func (e *Engine) Finish(end int64) {
 	e.flushStray()
 	e.flushLabel()
 	e.flushExtra()
+	e.picturesAlone()
 	e.altNotes(true)
 	e.order()
 	e.altNotes(false)

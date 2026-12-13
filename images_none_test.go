@@ -29,7 +29,10 @@ func altNotes(bs []gofastcore.Block) []gofastcore.Block {
 // of its alternative text (the same text, location, marker and Display
 // reason; of its Attrs the two of an attribute note, and no key or
 // value the image block has not) or, with no alternative text, left
-// out, and no other difference. It returns the first difference, or "".
+// out, and no other difference; and each part has the same warnings, as
+// what is said of a part (part.image_only for one of pictures alone)
+// does not depend on the option. It returns the first difference, or
+// "".
 func imagesNoneDiffers(on, none *gofastcore.Document) string {
 	if len(on.Parts) != len(none.Parts) {
 		return fmt.Sprintf("%d parts with images, %d without", len(on.Parts), len(none.Parts))
@@ -41,6 +44,9 @@ func imagesNoneDiffers(on, none *gofastcore.Document) string {
 				continue
 			}
 			want = append(want, b)
+		}
+		if a, b := on.Parts[pi].Warnings, none.Parts[pi].Warnings; !reflect.DeepEqual(a, b) {
+			return fmt.Sprintf("part %d: warnings with images %+v, without %+v", pi+1, a, b)
 		}
 		got := none.Parts[pi].Blocks
 		if len(got) != len(want) {
