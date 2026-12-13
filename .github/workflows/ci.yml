@@ -9,16 +9,53 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the change touches anything but documents
+  # (.github/scripts/changed-code.sh). A change of documents alone, as
+  # the pull request of a release is, sits on code that passed every
+  # check as the change before it: the tests and the fuzzing (a step of
+  # the test job) are not run a second time on the same code. gofmt and
+  # vet are steps of the test job and are skipped with it, which is
+  # right: such a change touches no Go file. The dependencies and
+  # wording jobs always run. Anything else runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.code.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: code
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # For a pull request: what it changes from where it left its base.
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            BASE=$(git merge-base "$BASE" "$HEAD" 2>/dev/null || echo "$BASE")
+          fi
+          code=$(.github/scripts/changed-code.sh "$BASE" "$HEAD")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "changes code: $code"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
         # A pull request runs Linux and Windows; a push to main (a merge)
         # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, which ci-ok does
-        # not wait for.
+        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # started by hand: ci-ok does not wait for it.
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
         go: ['1.26', 'stable']
+        # Windows runs the stable Go only, to use fewer runner minutes:
+        # the minimum Go version is tested on Linux. On a push the list of
+        # systems has no Windows, and this entry excludes nothing.
+        exclude:
+          - os: windows-latest
+            go: '1.26'
     runs-on: ${{ matrix.os }}
     steps:
       # Check files out as committed, with LF line ends, on Windows too:
@@ -119,7 +156,7 @@ jobs:
   # change; this name does not.
   ci-ok:
     if: always()
-    needs: [test, dependencies, wording]
+    needs: [changes, test, dependencies, wording]
     runs-on: ubuntu-latest
     permissions:
       actions: read

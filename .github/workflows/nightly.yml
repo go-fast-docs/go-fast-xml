@@ -1,15 +1,26 @@
 name: Nightly
 
-# Every fuzz target of .github/fuzz-targets.txt for 20 minutes, each in a
-# job of its own, on the nights the run is due: after the code changed,
-# twice a week while it changed in the last four weeks, monthly
-# otherwise (.github/scripts/fuzz-due.sh). What a target's fuzzing finds (the inputs that reach
-# new code) is kept in the Actions cache, so that each night goes on from
-# where the last stopped. A failing input is kept as an artifact; it
-# becomes a seed under the package's testdata/fuzz with the fix, and is
-# kept 14 days. The
-# repositories of the series fuzz at different hours, so that their jobs
-# do not wait on each other.
+# Every fuzz target of .github/fuzz-targets.txt for 10 minutes, each in a
+# job of its own, on the days the run is due: on Mondays and Thursdays
+# while the code changed since the last scheduled run that passed or in
+# the last four weeks, on the first of the month otherwise
+# (.github/scripts/fuzz-due.sh). The workflow keeps its name and starts
+# every night: its `due` job, of a minute, decides whether the rest runs.
+#
+# Until 2026-12-13 a run was due every night the code had changed, with
+# 20 minutes for a target (an hour in go-fast-pdf): about 4,000 runner
+# minutes on a night when every repository of the series ran. Now the
+# code is fuzzed twice a week at most, for half the time. Not once a
+# week: what a target's fuzzing finds (the inputs that reach new code) is
+# kept in the Actions cache, so that each run goes on from where the
+# last stopped, and the cache drops an entry not used for 7 days. A run
+# that failed is fuzzed again on the next day a run is due, not each
+# night.
+#
+# A failing input is kept as an artifact for 14 days; it becomes a seed
+# under the package's testdata/fuzz with the fix. The repositories of the
+# series fuzz at different hours, so that their jobs do not wait on each
+# other.
 
 on:
   schedule:
@@ -18,15 +29,16 @@ on:
     inputs:
       fuzztime:
         description: How long each target is fuzzed (-fuzztime, such as 1m)
-        default: '20m'
+        default: '10m'
 
 permissions:
   contents: read
 
 jobs:
-  # Whether a scheduled run is due (.github/scripts/fuzz-due.sh): after
-  # the code changed, twice a week while it changed in the last four
-  # weeks, monthly otherwise. A run started by hand always is.
+  # Whether a scheduled run is due (.github/scripts/fuzz-due.sh): on
+  # Mondays and Thursdays while the code changed since the last scheduled
+  # run that passed or in the last four weeks, on the first of the month
+  # otherwise. A run started by hand always is.
   due:
     runs-on: ubuntu-latest
     permissions:
@@ -90,7 +102,7 @@ jobs:
           restore-keys: ${{ env.CACHE_PREFIX }}
       - name: Fuzz
         env:
-          FUZZTIME: ${{ inputs.fuzztime || '20m' }}
+          FUZZTIME: ${{ inputs.fuzztime || '10m' }}
         run: .github/scripts/fuzz.sh "${{ matrix.pkg }}" "${{ matrix.target }}" "$FUZZTIME" ~/fuzz-corpus "${{ matrix.tags }}"
       - name: Collect the failing input
         if: failure()
