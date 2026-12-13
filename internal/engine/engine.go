@@ -48,7 +48,10 @@ const (
 
 // Options are the engine's settings.
 type Options struct {
-	Spans    bool
+	Spans bool
+	// NoImages: an image rule gives no image block, and the image's
+	// alternative text (the rule's "alt") is a note of type attribute
+	// where the image stood (altNotes): core's ImagesNone.
 	NoImages bool
 	// Child hands over the content of a "document" rule's element; it
 	// returns the document to list in Children and whether it was
@@ -272,20 +275,19 @@ type frame struct {
 	// tokens: the token sets of the element's values that rules tested.
 	tokens map[profile.QName]map[string]bool
 
-	val    string
-	hasVal bool
+	val string
+	// hasVal: val has been read. rest: a row's sink for its "rest" column.
+	// isDoc: the element of a "document" rule. pair: see below. The four
+	// are declared together so that they take one word of the frame, not
+	// one each.
+	hasVal, rest, isDoc, pair bool
 	// with: the values of the rule's "with" attributes, written after the
-	// element's text when it ends. rest: a row's sink for its "rest"
-	// column.
-	with   []string
-	rest   bool
-	part   *gofastcore.Part
-	imgAlt bool
+	// element's text when it ends.
+	with []string
+	part *gofastcore.Part
 
-	// isDoc: the element of a "document" rule. kids: the children that
-	// came from this section; secFirst and secHead: its first block and
-	// first heading.
-	isDoc             bool
+	// kids: the children that came from this section; secFirst and
+	// secHead: its first block and first heading.
 	kids              []int
 	secFirst, secHead blockRef
 	// waiting: the values a section read for its first block or its
@@ -299,7 +301,6 @@ type frame struct {
 	// or "rest_table" at frame index pairAt, named pairName; pairAttrs:
 	// its attributes, rows after its value; tagEnd: the end of its start
 	// tag. pt: on the frame of the scope itself, where its rows go.
-	pair      bool
 	pairAt    int
 	pairName  string
 	pairAttrs []kv
@@ -407,6 +408,9 @@ type Engine struct {
 	docs                           bool
 	doc                            *docCap
 	scratchTag                     []byte
+
+	// images: the image blocks made with Options.NoImages (altNotes).
+	images []imageAt
 
 	com      generic.Builder
 	inCom    bool
@@ -1602,18 +1606,96 @@ func (e *Engine) applyOwn(f *frame) {
 
 func (e *Engine) startImage(f *frame, el *xmlread.Element) {
 	r := f.rule
-	if e.opts.NoImages {
-		return
-	}
 	id, _ := e.resolve(f, r.ID, "", useID)
 	alt := ""
 	if r.Alt != nil {
 		alt, _ = e.resolve(f, r.Alt, "", useAlt)
 	}
-	f.imgAlt = true
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{ID: id, Href: e.linkHref(f)},
 		Loc: gofastcore.Location{Offset: el.Start, Length: el.End - el.Start}}
 	f.ref = e.add(b, f, true)
+	if e.opts.NoImages && f.ref.ok() {
+		// The image is read as it is with images, block and all, so that
+		// everything its rule reads (below) is read and nothing around
+		// it changes; when the reading is over the block gives way to the
+		// note of its alternative text, or to nothing (altNotes).
+		e.images = append(e.images, imageAt{f.ref, r})
+	}
+}
+
+// imageAt is an image block made with Options.NoImages, and its rule.
+type imageAt struct {
+	ref  blockRef
+	rule *profile.Rule
+}
+
+// altNotes ends a reading with Options.NoImages (core's ImagesNone): each
+// image block becomes the note that keeps its alternative text, where
+// the image stood, or, with no alternative text (none read, an empty
+// one, white space alone: a value is cleaned before it is a block's
+// text), is taken out. before runs before the blocks are put in order
+// (order), while the references to them hold, and after runs after it.
+//
+// The note is of type attribute, with the name the format has for the
+// text in "attribute" (the attribute or the child element the rule's
+// "alt" reads). It is the image block in all else that is not the
+// image's own: its location, anchor and Display reason, its place among
+// the blocks (after the table for an image in a cell, after the note
+// for one in a note), and the Attrs every block has from the elements
+// around it (anchor_parent, a rule's "mark", a container's "attrs" on
+// its first block). What is the image's own goes with the image block:
+// Image (the rule's "id", the address of a link it stands in) and the
+// keys of the rule's own "attrs" (a key an element around the image
+// also gives is taken out with them).
+//
+// So a reading without images gives the blocks a reading with images
+// gives, each image block replaced by its note or left out, and
+// nothing else: every value the image's rule reads from an attribute or
+// from a child element ("id", "alt", "anchor", "attrs", "mark",
+// "extra") is read by the rule in both, a child read for one is not
+// read again as text, and the text budget is charged the same, so that
+// a reading cut short stops at the same block.
+func (e *Engine) altNotes(before bool) {
+	if before {
+		for _, x := range e.images {
+			b := x.ref.get()
+			b.Image = nil
+			if b.Text == "" {
+				continue // stays an image block, taken out below
+			}
+			b.Kind = gofastcore.KindNote
+			for _, a := range x.rule.Attrs {
+				delete(b.Attrs, a.Key)
+			}
+			if b.Attrs == nil {
+				b.Attrs = map[string]string{}
+			}
+			b.Attrs[gofastcore.AttrNoteType] = gofastcore.NoteAttribute
+			b.Attrs[generic.AttrAttribute] = altName(x.rule.Alt)
+		}
+		return
+	}
+	if len(e.images) == 0 {
+		return
+	}
+	for _, p := range e.Parts() {
+		p.Blocks = slices.DeleteFunc(p.Blocks, func(b gofastcore.Block) bool { return b.Kind == gofastcore.KindImage })
+	}
+	e.images = nil
+}
+
+// altName is the name the format has for an image's alternative text:
+// the attribute the rule's "alt" reads, or the child element it reads,
+// as the profile writes its local name; "alt" for a value that names
+// neither (a literal, a child matched by any name).
+func altName(v *profile.Value) string {
+	if c := v.Claims(); c != nil {
+		if name, any := c.LastName(); !any && name.Local != "" {
+			return name.Local
+		}
+		return "alt"
+	}
+	return source(v, "alt")
 }
 
 // linkHref is where the image of frame f links to when it stands inside
@@ -2961,7 +3043,9 @@ func (e *Engine) Finish(end int64) {
 	e.flushStray()
 	e.flushLabel()
 	e.flushExtra()
+	e.altNotes(true)
 	e.order()
+	e.altNotes(false)
 }
 
 // Counts returns the control characters removed in

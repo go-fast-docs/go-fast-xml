@@ -74,6 +74,35 @@ func TestMillionAttributes(t *testing.T) {
 	}
 }
 
+// TestDeclarationPastMaxAttributesIsBound: a namespace declaration
+// that stands after the MaxAttributes attributes kept of a tag is still
+// read and bound (go-fast-core v0.8.0, CORE-R5). With v0.7.1 the prefix
+// was left unbound: input.repaired said "1 prefix not declared", and
+// the elements of that prefix were in no namespace. The attributes past
+// the bound are cut and counted as before, the declaration among them,
+// as it is not given as an attribute.
+func TestDeclarationPastMaxAttributesIsBound(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<doc><e")
+	for i := range MaxAttributes + 3 {
+		fmt.Fprintf(&b, ` a%d="v"`, i)
+	}
+	b.WriteString(` xmlns:p="urn:p" p:z="zed"><p:x>text</p:x></e></doc>`)
+	doc := timed(t, []byte(b.String()), nil, 5*time.Second)
+	for _, w := range doc.AllWarnings() {
+		if w.Code == gofastcore.WarnInputRepaired {
+			t.Errorf("%s: %s", w.Code, w.Message)
+		}
+	}
+	if !hasLimit(doc, "5 attributes past the most kept of one tag not read") {
+		t.Errorf("warnings %+v", doc.AllWarnings())
+	}
+	bs := doc.Parts[0].Blocks
+	if n := len(bs); n != MaxAttributes+1 || bs[n-1].Text != "text" || bs[n-1].Loc.Element != "doc/e/p:x" {
+		t.Errorf("%d blocks, the last %+v", n, bs[n-1])
+	}
+}
+
 func lolDoc(levels, fan int) []byte {
 	var b strings.Builder
 	b.WriteString("<!DOCTYPE lolz [\n<!ENTITY lol0 \"lol\">\n")
