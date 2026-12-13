@@ -411,6 +411,8 @@ type Engine struct {
 
 	// images: the image blocks made with Options.NoImages (altNotes).
 	images []imageAt
+	// imageOnly: the parts of pictures alone (picturesAlone).
+	imageOnly []*gofastcore.Part
 
 	com      generic.Builder
 	inCom    bool
@@ -770,6 +772,10 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		}
 	}
 	if e.cur != nil {
+		// An element taken into the open block's text makes no block
+		// that could carry what its "display" declares; the attribute
+		// notes of what it holds do (attrNotes, endInline).
+		e.declared(f, rule)
 		if e.nested(f, el) {
 			return
 		}
@@ -962,7 +968,7 @@ func (e *Engine) startUnmapped(f *frame, el *xmlread.Element) {
 		// Inside a block: its text stays in the block, its attributes
 		// follow it as notes.
 		f.role = roleInline
-		s.after = e.attrNotes(el, s.after)
+		s.after = e.attrNotes(el, s.after, f.display)
 		if len(s.after) > generic.MaxPendingBlocks {
 			// The notes waiting for the block are bounded, as in
 			// generic reading: the ones past the bound are left out;
@@ -974,14 +980,14 @@ func (e *Engine) startUnmapped(f *frame, el *xmlread.Element) {
 		return
 	}
 	f.role = roleContainer
-	for _, b := range e.attrNotes(el, nil) {
+	for _, b := range e.attrNotes(el, nil, 0) {
 		e.add(b, f, false)
 	}
 }
 
 // attrNotes makes the notes of the attributes of an element with no rule,
 // as the generic reader does.
-func (e *Engine) attrNotes(el *xmlread.Element, dst []gofastcore.Block) []gofastcore.Block {
+func (e *Engine) attrNotes(el *xmlread.Element, dst []gofastcore.Block, display gofastcore.Display) []gofastcore.Block {
 	for i := range el.Attrs {
 		a := &el.Attrs[i]
 		if a.Value == "" || generic.Skipped(el, a) || e.readAttr(a) {
@@ -991,7 +997,7 @@ func (e *Engine) attrNotes(el *xmlread.Element, dst []gofastcore.Block) []gofast
 		if text == "" {
 			continue
 		}
-		dst = append(dst, gofastcore.Block{Kind: gofastcore.KindNote, Origin: gofastcore.OriginInferred, Text: text,
+		dst = append(dst, gofastcore.Block{Kind: gofastcore.KindNote, Origin: gofastcore.OriginInferred, Text: text, Display: display,
 			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute,
 				generic.AttrAttribute: generic.CleanName(generic.CutString(a.Name, generic.MaxNameBytes), &e.scratch)},
 			Loc: gofastcore.Location{Offset: el.Start, Length: el.End - el.Start, Element: e.path()}})
@@ -1547,12 +1553,19 @@ func (e *Engine) common(f *frame, el *xmlread.Element) {
 			}
 		}
 	}
+	e.declared(f, r)
+	e.extras(f, r)
+}
+
+// declared gives frame f the Display reason its rule's "display" reads
+// on its element, with those of the elements around it, which it has
+// from its parent.
+func (e *Engine) declared(f *frame, r *profile.Rule) {
 	if d := r.Display; d != nil {
 		if v, ok := e.Attr(0, d.Attr); ok && slices.Contains(d.In, strings.TrimSpace(v)) {
 			f.display |= d.Reason
 		}
 	}
-	e.extras(f, r)
 }
 
 func (e *Engine) extras(f *frame, r *profile.Rule) {
@@ -1621,6 +1634,40 @@ func (e *Engine) startImage(f *frame, el *xmlread.Element) {
 		// note of its alternative text, or to nothing (altNotes).
 		e.images = append(e.images, imageAt{f.ref, r})
 	}
+}
+
+// picturesAlone ends a reading by noting the parts of pictures alone:
+// those that have an image block and no block of another kind. It runs
+// before altNotes, while an image is an image block whatever
+// Options.NoImages says, so that it finds the same parts with images
+// and without: an image's alternative text is the image's, not text of
+// the part, whether it is the text of an image block or, with
+// NoImages, a note, and a part whose images have none, which has no
+// block left with NoImages, is still a part of pictures.
+func (e *Engine) picturesAlone() {
+	for _, p := range e.Parts() {
+		if len(p.Blocks) == 0 {
+			continue
+		}
+		alone := true
+		for i := range p.Blocks {
+			if p.Blocks[i].Kind != gofastcore.KindImage {
+				alone = false
+				break
+			}
+		}
+		if alone {
+			e.imageOnly = append(e.imageOnly, p)
+		}
+	}
+}
+
+// ImageOnly reports whether p is a part of pictures alone: every block
+// the reading gave it is an image block (with Options.NoImages, would
+// be one), and there is at least one. The caller gives it
+// part.image_only. It is known when the reading is over (Finish).
+func (e *Engine) ImageOnly(p *gofastcore.Part) bool {
+	return slices.Contains(e.imageOnly, p)
 }
 
 // imageAt is an image block made with Options.NoImages, and its rule.
@@ -1750,6 +1797,16 @@ func (e *Engine) endPart() {
 // add appends b to the current part with what its place gives it: the
 // marks and display reasons of its containers, its anchor, a waiting
 // label. own says the block is made by f's own element.
+//
+// An attribute note has no Display reason of its own and carries those
+// the file declares for the element its attribute is on (go-fast-core's
+// README, note types). One added with that element's frame gets them
+// here. One a block holds until it ends (sink.after) is added with the
+// block's frame, which may not have them all: an element with a
+// "display" taken into the text of a cell or of a block (nested) makes
+// no block, and its frame alone knows what it declares. Such a note is
+// therefore given its element's reasons when it is made (attrNotes,
+// endInline), and those of the block's frame are added here.
 func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 	if e.out.Stopped {
 		return blockRef{}
@@ -2417,7 +2474,7 @@ func (e *Engine) endInline(f *frame, end int64) {
 		}
 	}
 	if f.title != "" {
-		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: f.title, Loc: loc,
+		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: f.title, Loc: loc, Display: f.display,
 			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, generic.AttrAttribute: source(f.rule.Title, "title")}}
 		if f.href != "" && e.opts.Spans {
 			b.Spans = []gofastcore.Span{{Start: 0, End: len(f.title), Href: f.href}}
@@ -3043,6 +3100,7 @@ func (e *Engine) Finish(end int64) {
 	e.flushStray()
 	e.flushLabel()
 	e.flushExtra()
+	e.picturesAlone()
 	e.altNotes(true)
 	e.order()
 	e.altNotes(false)

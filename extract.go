@@ -84,7 +84,8 @@ const (
 // libraries it raises text.unmapped_glyphs, text.control_characters_removed,
 // text.encoding_detected, input.repaired, input.unread_content,
 // input.external_reference, limit.exceeded, part.no_text and, with a
-// profile, structure.heading_level_clamped. Profile reading adds
+// profile, part.image_only (textWarnings) and
+// structure.heading_level_clamped. Profile reading adds
 // WarnUnmappedElements, WarnUnmappedAttributes and WarnSkippedElements.
 const (
 	// WarnCharsetUnsupported (warning): Extractor.Charset names no
@@ -472,6 +473,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		}
 	}
 	partWarnings(last, d, out, rep, enc, dec, stats, runErr, at, size)
+	textWarnings(parts, last, d.eng)
 	for _, p := range parts {
 		if p.Kind == gofastcore.PartStored && o.Parts != (gofastcore.PartRange{}) {
 			continue
@@ -827,8 +829,35 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 	case runErr != nil:
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, fmt.Sprintf("reading stopped: %v", runErr))
 	}
-	if len(part.Blocks) == 0 {
-		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
+}
+
+// textWarnings says of each part with no text which it is: a part of
+// pictures alone is part.image_only, and the document with no block is
+// part.no_text, on its last part (last), as it always was.
+//
+// A part of pictures alone is one where the profile's image rules made
+// at least one image block and nothing made a block of another kind: no
+// paragraph, heading, caption, table or note, not a comment either. An
+// image's alternative text is the image's, not text of the part: the
+// warning is the same whether the images have alternative text or not,
+// and whatever Options.Images is, with ImagesNone too, where the text
+// stands as notes of type attribute and an image with none leaves no
+// block (the engine decides it before it takes the image blocks out:
+// Engine.ImageOnly). So a part whose only blocks are those notes is
+// part.image_only, and a document left with no block because its
+// images, all it has, have no alternative text is part.image_only, not
+// part.no_text. A part whose reading failed (part.failed) has neither,
+// as in go-fast-ooxml. Generic reading makes no image block, and gives
+// no part.image_only.
+func textWarnings(parts []*gofastcore.Part, last *gofastcore.Part, eng *engine.Engine) {
+	for _, p := range parts {
+		pictures := eng != nil && eng.ImageOnly(p)
+		switch {
+		case pictures && !p.Has(gofastcore.WarnPartFailed):
+			p.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, "")
+		case p == last && len(p.Blocks) == 0 && !pictures:
+			p.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
+		}
 	}
 }
 
