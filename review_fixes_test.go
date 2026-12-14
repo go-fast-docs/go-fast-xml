@@ -4,6 +4,8 @@ package gofastxml
 // change it names.
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,5 +74,64 @@ func TestDateKeptAsWrittenIsFlagged(t *testing.T) {
 	}
 	if w := warned(doc, gofastcore.WarnInputRepaired); w != "" {
 		t.Errorf("input.repaired %q, want none", w)
+	}
+}
+
+// A document whose XML declaration names an encoding label that is not
+// known was refused whole (ErrUnsupported). It is read as a document
+// that declares no encoding is, and xml.charset_unsupported names the
+// label.
+func TestUnknownDeclaredEncoding(t *testing.T) {
+	src := "<?xml version=\"1.0\" encoding=\"UTF-8-W/O-BOM\"?><doc><p>caf\u00e9 d\u00e9j\u00e0 \u20ac</p></doc>"
+	doc, err := ExtractBytes(t.Context(), []byte(src), nil)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if got := doc.Parts[0].Blocks[0].Text; got != "caf\u00e9 d\u00e9j\u00e0 \u20ac" {
+		t.Errorf("text %q", got)
+	}
+	if got := doc.Metadata.Extra[ExtraEncoding]; got != "utf-8" {
+		t.Errorf("Extra[encoding] = %q", got)
+	}
+	var ws []gofastcore.Warning
+	for _, w := range doc.Warnings {
+		if w.Code == WarnCharsetUnsupported {
+			ws = append(ws, w)
+		}
+	}
+	want := `the document declares the encoding "utf-8-w/o-bom", which is not decoded; it was read as UTF-8`
+	if len(ws) != 1 || ws[0].Message != want || ws[0].Severity != gofastcore.SeverityWarning {
+		t.Errorf("xml.charset_unsupported = %+v, want %q", ws, want)
+	}
+	if w := warned(doc, gofastcore.WarnTextEncodingDetected); w != "" {
+		t.Errorf("text.encoding_detected %q, want none: the bytes are UTF-8", w)
+	}
+
+	// Not UTF-8: read in the encoding recognised from the bytes, as with
+	// no declaration, and both warnings say what was done.
+	text := strings.Repeat("\xcf\xf0\xe8\xe2\xe5\xf2, \xec\xe8\xf0! \xdd\xf2\xee \xf2\xe5\xea\xf1\xf2 \xed\xe0 \xf0\xf3\xf1\xf1\xea\xee\xec \xff\xe7\xfb\xea\xe5. ", 20)
+	none, err := ExtractBytes(t.Context(), []byte(`<?xml version="1.0"?><doc><p>`+text+`</p></doc>`), nil)
+	if err != nil {
+		t.Fatalf("no declaration: %v", err)
+	}
+	doc, err = ExtractBytes(t.Context(), []byte(`<?xml version="1.0" encoding="x-nonsense"?><doc><p>`+text+`</p></doc>`), nil)
+	if err != nil {
+		t.Fatalf("unknown label, not UTF-8: %v", err)
+	}
+	if got, want := doc.Parts[0].Blocks[0].Text, none.Parts[0].Blocks[0].Text; got != want || !strings.HasPrefix(got, "\u041f\u0440\u0438\u0432\u0435\u0442") {
+		t.Errorf("unknown label, not UTF-8: text %.40q, with no declaration %.40q", got, want)
+	}
+	name := doc.Metadata.Extra[ExtraEncoding]
+	if got, want := warned(doc, WarnCharsetUnsupported), `the document declares the encoding "x-nonsense", which is not decoded; it was read as `+name; got != want {
+		t.Errorf("xml.charset_unsupported %q, want %q", got, want)
+	}
+	if got, want := warned(doc, gofastcore.WarnTextEncodingDetected), "the encoding declared is not decoded and the text is not UTF-8; it was read as "+name+", recognised from its bytes"; got != want {
+		t.Errorf("text.encoding_detected %q, want %q", got, want)
+	}
+
+	// Not UTF-8 and nothing recognised: refused, as with no declaration.
+	_, err = ExtractBytes(t.Context(), []byte("<?xml version=\"1.0\" encoding=\"x-nonsense\"?><a>\xE9</a>"), nil)
+	if !errors.Is(err, gofastcore.ErrUnsupported) {
+		t.Errorf("unknown label, encoding not recognised: %v", err)
 	}
 }

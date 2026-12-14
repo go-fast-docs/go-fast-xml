@@ -92,6 +92,10 @@ const (
 	// encoding this library decodes, and it was ignored: the input was
 	// read as its byte order mark, declaration or bytes say. The same
 	// event as go-fast-html's html.charset_unsupported for its Charset.
+	// Also: the XML declaration names no encoding this library decodes,
+	// and nothing else decided the encoding (no byte order mark, no
+	// Charset): the input was read as one that declares none, and the
+	// message names the label and what the input was read as.
 	WarnCharsetUnsupported = "xml.charset_unsupported"
 	// WarnEntitiesAssumed (info): references to entities the file does
 	// not declare, in a file with an external DTD subset, were read as
@@ -258,8 +262,9 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 //
 //   - ErrMalformed: the input has no element, or size is negative.
 //   - ErrUnsupported: the input is in an encoding this library does not
-//     read: one it declares, UTF-32 or EBCDIC, or, with none declared and
-//     the bytes not UTF-8, one that could not be recognised.
+//     read: UTF-32 or EBCDIC, or, with none declared or one declared that
+//     is not decoded here, and the bytes not UTF-8, one that could not be
+//     recognised.
 //   - ErrLimitExceeded: the input is larger than Limits.MaxInputBytes.
 //   - ErrNoPartsSelected: Options.Parts does not select part 1.
 //
@@ -731,7 +736,16 @@ func replacedMessage(n int) string {
 }
 
 func docWarnings(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Result, dec *xmlenc.Reader, stats xmlscan.Stats) {
-	if enc.Detected {
+	if enc.Unsupported != "" {
+		// As go-fast-html words it for the encoding its document declares.
+		doc.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
+			fmt.Sprintf("the document declares the encoding %q, which is not decoded; it was read as %s", enc.Unsupported, encodingName(enc)))
+	}
+	switch {
+	case enc.Detected && enc.Unsupported != "":
+		doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextEncodingDetected,
+			fmt.Sprintf("the encoding declared is not decoded and the text is not UTF-8; it was read as %s, recognised from its bytes", enc.Name()))
+	case enc.Detected:
 		doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextEncodingDetected,
 			fmt.Sprintf("no encoding is declared and the text is not UTF-8; it was read as %s, recognised from its bytes", enc.Name()))
 	}

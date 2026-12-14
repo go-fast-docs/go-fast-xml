@@ -4,9 +4,10 @@
 // The decision follows the XML 1.0 specification (section 4.3.3 and
 // appendix F): a byte order mark, then the first bytes of the XML
 // declaration where they show UTF-16 without a mark, then the encoding
-// the declaration names, then UTF-8. A document that declares no encoding
-// and is not UTF-8 is read in the encoding recognised from its bytes where
-// one is certain (go-fast-html's detection), and refused otherwise.
+// the declaration names, then UTF-8. A document that declares no encoding,
+// or one that is not decoded here, and is not UTF-8 is read in the
+// encoding recognised from its bytes where one is certain (go-fast-html's
+// detection), and refused otherwise.
 package xmlenc
 
 import (
@@ -47,6 +48,13 @@ type Result struct {
 	// Given reports that the encoding was given from outside the input
 	// (SniffAs), with no byte order mark.
 	Given bool
+	// Unsupported is Declared when it names no encoding decoded here and
+	// nothing else decided the encoding (no byte order mark, no UTF-16
+	// shown by the first bytes, no encoding given from outside): the
+	// input was then read as a document that declares none is, as UTF-8
+	// when its bytes are valid UTF-8, else in the encoding recognised
+	// from them (Detected).
+	Unsupported string
 }
 
 // Contradicted reports that the XML declaration names an encoding the
@@ -117,12 +125,15 @@ func Sniff(sample []byte) (Result, error) {
 		return r, nil
 	default:
 		enc, ok := charset.Lookup(label)
-		if !ok {
-			return r, fmt.Errorf("the document declares the encoding %q: %w", label, ErrUnsupported)
+		if ok {
+			r.Enc = enc
+			r.UTF8 = enc == charset.UTF8
+			return r, nil
 		}
-		r.Enc = enc
-		r.UTF8 = enc == charset.UTF8
-		return r, nil
+		// A label that names no encoding decoded here says nothing: the
+		// encoding is decided as for a document that declares none, and
+		// the label is reported (Unsupported).
+		r.Unsupported = label
 	}
 	// Nothing declared: UTF-8, unless the bytes say otherwise.
 	if utf8.Valid(trimPartial(sample)) {
@@ -131,6 +142,9 @@ func Sniff(sample []byte) (Result, error) {
 	}
 	got := charset.SniffText(sample, "")
 	if got.Unknown {
+		if r.Unsupported != "" {
+			return r, fmt.Errorf("the document declares the encoding %q, which is not decoded, is not UTF-8, and its encoding could not be recognised: %w", label, ErrUnsupported)
+		}
 		return r, fmt.Errorf("the document declares no encoding, is not UTF-8, and its encoding could not be recognised: %w", ErrUnsupported)
 	}
 	if got.Enc == charset.UTF8 {

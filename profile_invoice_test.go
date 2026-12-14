@@ -2,7 +2,6 @@ package gofastxml
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -278,11 +277,6 @@ func TestInvoiceCorpus(t *testing.T) {
 				t.Errorf("%s: panic: %s", label, firstLine(res.panic, set))
 			case res.timeout:
 				t.Errorf("%s: no result within the time limit", label)
-			case res.err != nil && errors.Is(res.err, gofastcore.ErrUnsupported) && set == "dev":
-				// One dev file declares encoding="utf-8-w/o-bom" (a deliberate
-				// test case): an encoding label this library does not know is
-				// ErrUnsupported, as the README says, whatever the profile.
-				t.Logf("%s: %v", label, res.err)
 			case res.err != nil:
 				t.Errorf("%s: error: %s", label, firstLine(res.err.Error(), set))
 			case res.invalid != nil:
