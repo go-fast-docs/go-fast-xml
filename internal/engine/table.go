@@ -51,11 +51,24 @@ type table struct {
 	// cost is what the table's block will cost the text budget so far:
 	// the text of its cells, and core's cell cost for every cell of the
 	// grid it will be, each row padded to the widest (ncols). It grows as
-	// rows end and as the width grows, so that a table the budget cannot
-	// take stops before its grid is padded (over).
-	cost int64
-	over bool
-	e    *Engine
+	// cells and rows end and as the width grows, and is taken from the
+	// budget as it grows (charged), so that the rows held are paid for
+	// whatever is read before the table ends. When the budget has not
+	// got what the table asks for, reading stops (over): the row being
+	// read is dropped (dropRow) and the table is given with the rows
+	// read whole before it (Engine.addTable).
+	cost    int64
+	charged int64
+	over    bool
+	// short: a row was dropped where reading stopped.
+	short bool
+	// base is the table as it was when the row being read started,
+	// which dropRow goes back to.
+	base struct {
+		cost                           int64
+		ncols, keys, attrNames, header int
+	}
+	e *Engine
 	// fromProfile: the header row is the profile's fixed text. attrNames
 	// are the attributes rows were made from, in order of first use.
 	fromProfile bool
@@ -172,17 +185,72 @@ func (e *Engine) headerRow(t *table, text []string) {
 // element's bytes.
 func (e *Engine) tableCost(t *table) { t.check() }
 
-// check stops reading (limit.exceeded through the spent budget) when the
-// table's block would cost more than the text budget has left.
+// check takes from the text budget what the table has come to cost
+// since the last check. When the budget has not got it, reading stops
+// there (Out.Full, limit.exceeded): the row being read is not kept, and
+// the rows read before it are (dropRow, Engine.addTable).
 func (t *table) check() {
 	if t.over || t.e == nil {
 		return
 	}
-	if t.cost > t.e.out.Budget.Left() {
-		t.over = true
-		t.e.out.Budget.Exhaust()
-		t.e.out.Stopped = true
+	need := t.cost - t.charged
+	if need <= 0 {
+		return
 	}
+	out := t.e.out
+	if out.Stopped || need > out.Budget.Left() {
+		t.over = true
+		out.Full = true
+		return
+	}
+	out.Budget.Take(int(need))
+	t.charged = t.cost
+}
+
+// refund gives back to the text budget what the table took beyond
+// keep: for a row that is dropped, and for a table that makes no block.
+// Once the budget is spent nothing is given back: a spent budget stays
+// spent.
+func (t *table) refund(keep int64) {
+	if t.charged <= keep {
+		return
+	}
+	if t.e != nil && !t.e.out.Stopped {
+		t.e.out.Budget.Return(t.charged - keep)
+	}
+	t.charged = keep
+}
+
+// dropRow drops the row being read, which reading stopped in: a row is
+// kept whole or not at all. The table goes back to what it was when the
+// row started: its width, its keyed columns, its cost.
+func (t *table) dropRow() {
+	t.short = true
+	t.cost, t.ncols, t.header = t.base.cost, t.base.ncols, t.base.header
+	t.keys = t.keys[:min(len(t.keys), t.base.keys)]
+	t.attrNames = t.attrNames[:min(len(t.attrNames), t.base.attrNames)]
+	t.refund(t.cost)
+}
+
+// truncate drops the rows from n on: the rows a "rest_table" took from
+// a row that is dropped.
+func (t *table) truncate(n int) {
+	if n >= len(t.rows) {
+		return
+	}
+	for i := n; i < len(t.rows); i++ {
+		t.cost -= int64(t.ncols) * gofastcore.CellCost
+		for _, c := range t.rows[i] {
+			t.cost -= int64(len(c))
+		}
+		if i < len(t.locs) {
+			t.cost -= int64(len(t.locs[i].Anchor))
+		}
+	}
+	t.cost = max(t.cost, 0)
+	t.rows, t.locs, t.locPending = t.rows[:n], t.locs[:min(n, len(t.locs))], false
+	t.short = true
+	t.refund(t.cost)
 }
 
 // widen records that the table is now n columns wide: every row already
@@ -219,6 +287,7 @@ func (t *table) startRow(header bool) {
 		t.endRow()
 	}
 	t.locPending = false
+	t.base.cost, t.base.ncols, t.base.keys, t.base.attrNames, t.base.header = t.cost, t.ncols, len(t.keys), len(t.attrNames), t.header
 	t.inRow, t.col, t.row = true, 0, t.row[:0]
 	t.rowHead, t.rowCells, t.rowAllHeadCells = header && !t.body, 0, true
 	if t.rowHead {
@@ -349,7 +418,9 @@ func (t *table) endRow() {
 		return
 	}
 	t.inRow = false
-	if t.over {
+	if t.over || t.e != nil && t.e.out.Spent() {
+		// Reading stopped inside the row.
+		t.dropRow()
 		return
 	}
 	if !t.rowHead {
@@ -368,6 +439,7 @@ func (t *table) endRow() {
 	t.cost += int64(t.ncols) * gofastcore.CellCost
 	t.check()
 	if t.over {
+		t.dropRow()
 		return
 	}
 	t.rows = append(t.rows, append([]string(nil), t.row...))
@@ -386,16 +458,20 @@ func (t *table) rowDone(start, end int64, anchor string) {
 	t.anyLoc = true
 }
 
-// block returns the table's block; ok is false for a table with no cells,
-// and for one the text budget cannot take (reading has stopped).
+// block returns the table's block, to be given with Engine.addTable; ok
+// is false for a table with no cells, which gives back what it took from
+// the text budget. Where reading stopped inside the table, the block has
+// the rows read whole before that.
 func (t *table) block(e *Engine, start, end int64) (gofastcore.Block, bool) {
 	t.endRow()
-	if t.over || e.out.Stopped || len(t.rows) == 0 || t.ncols == 0 {
+	if len(t.rows) == 0 || t.ncols == 0 {
+		t.refund(0)
 		return gofastcore.Block{}, false
 	}
 	if t.fromProfile && len(t.rows) == 1 {
 		// Only the profile's header row: no row of the file (a UBL
 		// TaxTotal with no TaxSubtotal) makes no table.
+		t.refund(0)
 		return gofastcore.Block{}, false
 	}
 	t.keyHeader()
@@ -408,6 +484,9 @@ func (t *table) block(e *Engine, start, end int64) (gofastcore.Block, bool) {
 	n := len(t.rows)
 	merges := t.merges[:0]
 	for _, m := range t.merges {
+		if m.Row >= n {
+			continue // a cell of a row that was dropped (dropRow)
+		}
 		m.RowSpan = min(m.RowSpan, n-m.Row)
 		m.ColSpan = min(m.ColSpan, t.ncols-m.Col)
 		if m.RowSpan > 1 || m.ColSpan > 1 {
@@ -417,6 +496,9 @@ func (t *table) block(e *Engine, start, end int64) (gofastcore.Block, bool) {
 	merges = disjoint(merges, n, t.ncols)
 	tb := &gofastcore.Table{Rows: t.rows, HeaderRows: min(t.header, n), Merges: merges}
 	if e.opts.Spans {
+		for len(t.cells) > 0 && t.cells[len(t.cells)-1].Row >= n {
+			t.cells = t.cells[:len(t.cells)-1] // of a row that was dropped
+		}
 		tb.Cells = t.cells
 	}
 	if t.anyLoc && len(t.locs) == n {
@@ -596,6 +678,86 @@ func (e *Engine) noCells(cells []*profile.Value) bool {
 		if v, _ := e.value(cv); v != "" {
 			return false
 		}
+	}
+	return true
+}
+
+// addTable adds the block b of the table t (table.block). The table has
+// taken the cost of its rows from the text budget as they were read, so
+// what is left to take is the block's own cost. When the budget has not
+// got that, or is spent, rows are left out from the end until what they
+// free pays for it. A table reading stopped in is counted, with the rows
+// it keeps, for limit.exceeded (Out.TableCuts); one that keeps no row of
+// the file makes no block.
+func (e *Engine) addTable(t *table, b gofastcore.Block, f *frame, own bool) blockRef {
+	e.paying = t
+	ref := e.add(b, f, own)
+	e.paying = nil
+	return ref
+}
+
+// payTable takes the cost of the table's block from the text budget,
+// beyond what the table took already, leaving rows out from the end as
+// far as it must. It reports false when no row of the file is left.
+func (e *Engine) payTable(t *table, b *gofastcore.Block, cost int) bool {
+	tb := b.Table
+	extra := int64(cost) - t.charged
+	avail := max(e.out.Budget.Left(), 0)
+	if e.out.Stopped {
+		avail = 0
+	}
+	n := len(tb.Rows)
+	for extra > avail && n > 0 {
+		n--
+		for _, c := range tb.Rows[n] {
+			extra -= gofastcore.CellCost + int64(len(c))
+		}
+	}
+	trimmed := n < len(tb.Rows)
+	if trimmed {
+		if n == 0 || n == 1 && t.fromProfile {
+			// No row of the file fits.
+			t.refund(0)
+			e.out.Budget.Exhaust()
+			e.out.Stopped = true
+			return false
+		}
+		tb.Rows = tb.Rows[:n]
+		tb.HeaderRows = min(tb.HeaderRows, n)
+		if len(tb.RowLocs) > n {
+			tb.RowLocs = tb.RowLocs[:n]
+		}
+		merges := tb.Merges[:0]
+		for _, m := range tb.Merges {
+			m.RowSpan = min(m.RowSpan, n-m.Row)
+			if m.Row < n && (m.RowSpan > 1 || m.ColSpan > 1) {
+				merges = append(merges, m)
+			}
+		}
+		tb.Merges = merges
+		cells := tb.Cells[:0]
+		for _, c := range tb.Cells {
+			if c.Row < n {
+				cells = append(cells, c)
+			}
+		}
+		tb.Cells = cells
+	}
+	switch {
+	case e.out.Stopped:
+	case extra > 0:
+		e.out.Budget.Take(int(extra))
+	case extra < 0:
+		e.out.Budget.Return(-extra)
+	}
+	t.charged = 0
+	if trimmed || t.short || e.out.Spent() {
+		e.out.TableCut(tb)
+	}
+	if trimmed {
+		// The budget could not take the rows read: nothing follows.
+		e.out.Budget.Exhaust()
+		e.out.Stopped = true
 	}
 	return true
 }

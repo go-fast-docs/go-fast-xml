@@ -82,6 +82,11 @@ type Out struct {
 	// NotesCut counts the notes left out because MaxPendingBlocks notes
 	// already waited for the block they stand in.
 	NotesCut int
+	// TablesCut counts the tables reading stopped in that are given
+	// with the rows read whole before that, and TableCuts has the
+	// first MaxTableCuts of them.
+	TablesCut int
+	TableCuts []*gofastcore.Table
 	// Hint is the room for blocks the part is given when its first block
 	// is added (see BlocksHint); zero lets the part grow from nothing.
 	Hint int
@@ -123,6 +128,18 @@ func (o *Out) charge(b *gofastcore.Block) bool {
 		return false
 	}
 	return true
+}
+
+// MaxTableCuts bounds the tables TableCut keeps the rows of.
+const MaxTableCuts = 8
+
+// TableCut records a table that reading stopped in, given with its
+// first rows whole: limit.exceeded says after which row.
+func (o *Out) TableCut(t *gofastcore.Table) {
+	o.TablesCut++
+	if len(o.TableCuts) < MaxTableCuts {
+		o.TableCuts = append(o.TableCuts, t)
+	}
 }
 
 // Spent reports whether reading is to stop: the budget is spent, or

@@ -394,11 +394,13 @@ type Engine struct {
 	after, owe       *sink
 	afterGen, oweGen uint64
 	cur              *sink
-	stray            *sink
-	strayAt          int
-	marks            []mark
-	anchors          []anchorAt
-	label            *labelAt
+	// paying: the table whose block the next add gives (addTable).
+	paying  *table
+	stray   *sink
+	strayAt int
+	marks   []mark
+	anchors []anchorAt
+	label   *labelAt
 	// within, when above zero, is the number of open frames a block
 	// being added stands in: a label written as a paragraph of its own
 	// belongs to its container, not to the element opened after it.
@@ -1886,7 +1888,12 @@ func (e *Engine) endPart() {
 // therefore given its element's reasons when it is made (attrNotes,
 // endInline), and those of the block's frame are added here.
 func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
-	if e.out.Stopped {
+	// paid: the table whose block this is (addTable), which has taken
+	// the cost of its rows from the budget already and is given with
+	// the rows read even where reading has stopped.
+	paid := e.paying
+	e.paying = nil
+	if e.out.Stopped && paid == nil {
 		return blockRef{}
 	}
 	var marked uint64 // the label this block takes, whose notes follow it
@@ -1989,7 +1996,11 @@ func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 	if b.Image != nil {
 		cost += len(b.Image.Href) // a link target, as a span's
 	}
-	if !e.out.Budget.Take(cost) {
+	if paid != nil {
+		if !e.payTable(paid, &b, cost) {
+			return blockRef{}
+		}
+	} else if !e.out.Budget.Take(cost) {
 		e.out.Stopped = true
 		return blockRef{}
 	}
@@ -2869,8 +2880,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 	case profile.AsRow:
 		e.endRest(f)
 		if t := f.owner; t != nil {
-			e.endRestTable(f, t)
-			t.endRow()
+			e.endRowOf(f, t)
 			t.rowDone(f.start, end, f.anchor)
 		}
 	case profile.AsTable:
@@ -2880,8 +2890,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if r.OneRow {
 			e.endRest(f)
 			if t := f.owner; t != nil {
-				e.endRestTable(f, t)
-				t.endRow()
+				e.endRowOf(f, t)
 				t.rowDone(f.start, end, "")
 			}
 		}
@@ -2890,7 +2899,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 			e.tableInNote(f, t, end)
 		} else if t != nil {
 			if b, ok := t.block(e, f.start, end); ok {
-				f.ref = e.add(b, f, true)
+				f.ref = e.addTable(t, b, f, true)
 				e.placed(t.id, f.ref)
 				if r.Pairs != "" {
 					f.secFirst = f.ref // where its children are linked
@@ -2898,7 +2907,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 			}
 			if t.rest != nil {
 				if b, ok := e.restBlock(t.rest); ok {
-					e.add(b, f, false)
+					e.addTable(t.rest, b, f, false)
 				}
 			}
 		}
@@ -2906,7 +2915,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if t := f.table; t != nil {
 			e.flushStray()
 			if b, ok := t.block(e, f.start, end); ok {
-				e.placed(t.id, e.add(b, f, false))
+				e.placed(t.id, e.addTable(t, b, f, false))
 			}
 		}
 	case profile.AsImage:

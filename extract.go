@@ -851,9 +851,42 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 	}
 	switch {
 	case out.Stopped, out.Full:
-		limit(gofastcore.TextLimitMessage(fmt.Sprintf("reading stopped with about %d bytes of input left unread", max(size-at, 0))))
+		limit(gofastcore.TextLimitMessage(tableCutMessage(part, out) + fmt.Sprintf("reading stopped with about %d bytes of input left unread", max(size-at, 0))))
 	case runErr != nil:
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, fmt.Sprintf("reading stopped: %v", runErr))
+	}
+}
+
+// tableCutMessage says, for limit.exceeded, which tables reading stopped
+// in and after which of their rows: "the table is cut off after its row
+// 12; ", the row counted in the block's rows, header rows with it. It is
+// "" when reading stopped in no table that kept rows. Several tables
+// are named in the order of their blocks in the part.
+func tableCutMessage(part *gofastcore.Part, out *generic.Out) string {
+	switch n := out.TablesCut; {
+	case n == 0:
+		return ""
+	case n == 1:
+		return fmt.Sprintf("the table is cut off after its row %d; ", len(out.TableCuts[0].Rows))
+	default:
+		rows := make([]string, 0, len(out.TableCuts))
+		for i := range part.Blocks {
+			if t := part.Blocks[i].Table; t != nil && slices.Contains(out.TableCuts, t) {
+				rows = append(rows, strconv.Itoa(len(t.Rows)))
+			}
+		}
+		if len(rows) < len(out.TableCuts) {
+			// One stands in a part before this one: as they ended.
+			rows = rows[:0]
+			for _, t := range out.TableCuts {
+				rows = append(rows, strconv.Itoa(len(t.Rows)))
+			}
+		}
+		more := ""
+		if n > len(rows) {
+			more = fmt.Sprintf(" (the first %d)", len(rows))
+		}
+		return fmt.Sprintf("%d tables are cut off: after their rows %s, in the order of their blocks%s; ", n, strings.Join(rows, ", "), more)
 	}
 }
 
