@@ -49,9 +49,10 @@ the row has no field to hold them (proposal: a row `attrs`).
   table 42, paragraph 12, stored `markup_comment` 29;
   `xml.unmapped_elements` none; `xml.unmapped_attributes` 905 (the list
   above).
-- held-out: 17 files, 0 errors, 0 `Validate` failures; table 17,
-  paragraph 2; `limit.exceeded` 1 (the text budget on the largest file),
-  `xml.unmapped_elements` none.
+- held-out: 17 files, 0 errors, 0 `Validate` failures; table 18,
+  paragraph 2; `limit.exceeded` 1 (the text budget of 32 MiB the test
+  reads under: the file's table is given with the rows read, where there
+  were 17 tables and one `part.no_text`), `xml.unmapped_elements` none.
 - Largest dev file (2.6 MB, 6,646 rows): 23 ms, 9 MiB allocated.
 - Row locations are offsets in the file in every encoding (the 5 dev
   files not in UTF-8 had them in the decoded text before 1311e61).

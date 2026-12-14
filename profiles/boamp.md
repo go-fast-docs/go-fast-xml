@@ -45,7 +45,7 @@ January 2019 (`ANNONCE`, 43 dev files).
 
 - dev: 201 read with `boamp`, 0 errors, 0 `Validate` failures; blocks:
   heading 941, paragraph 1,108, table 8,957; nothing unmapped. The
-  longest HTML page (1,883,392 bytes) is handed over whole.
+  longest HTML page (1,883,367 bytes) is handed over whole.
 - held-out: 70 read with `boamp`, 0 errors, 0 `Validate` failures;
   heading 308, paragraph 365, table 2,752; nothing unmapped.
 
