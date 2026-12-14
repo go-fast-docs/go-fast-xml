@@ -183,3 +183,42 @@ func TestNoteInDocumentTitle(t *testing.T) {
 		}
 	}
 }
+
+// A list item that gives its own label had a generated number beside it
+// when its list stood in a paragraph or a table cell ("1. a)" and a line
+// break, "1. 1. cell first"). The label is the item's marker, as it is
+// for a list of blocks.
+func TestItemLabelInParagraphAndCell(t *testing.T) {
+	doc := rfBuiltin(t, `<article article-type="research-article" dtd-version="1.2"><front><article-meta><title-group><article-title>T</article-title></title-group></article-meta></front><body>`+
+		`<list list-type="order"><list-item><label>a)</label><p>top first</p></list-item><list-item><label>b)</label><p>top second</p></list-item></list>`+
+		`<p>Labelled:<list list-type="order"><list-item><label>a)</label><p>first</p></list-item><list-item><label>b)</label><p>second</p></list-item></list>end.</p>`+
+		`<p><list list-type="order"><list-item><label>i.</label><p>first in its paragraph</p></list-item><list-item><p>no label</p></list-item></list></p>`+
+		`<p>No labels:<list list-type="order"><list-item><p>first</p></list-item><list-item/><list-item><p>third</p></list-item></list>end.</p>`+
+		`<p>Bullets:<list list-type="bullet"><list-item><label>•</label><p>first</p></list-item><list-item><p>second</p></list-item></list>end.</p>`+
+		`<table-wrap><table><tbody><tr><td><list list-type="order"><list-item><label>1.</label><p>cell first</p></list-item><list-item><p>cell second</p></list-item></list></td></tr></tbody></table></table-wrap>`+
+		`</body></article>`, "jats")
+	var got []string
+	for _, b := range blocks(doc) {
+		switch {
+		case b.Table != nil:
+			got = append(got, "table:"+b.Table.Rows[0][0])
+		case b.Marker != "":
+			got = append(got, "("+b.Marker+")"+b.Text)
+		default:
+			got = append(got, b.Text)
+		}
+	}
+	want := []string{
+		"T",
+		"(a))top first",
+		"(b))top second",
+		"Labelled:\na) first\nb) second\nend.",
+		"i. first in its paragraph\n2. no label",
+		"No labels:\n1. first\n2.\n3. third\nend.",
+		"Bullets:\n• first\nsecond\nend.",
+		"table:1. cell first\n2. cell second",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("blocks\n got %q\nwant %q", got, want)
+	}
+}

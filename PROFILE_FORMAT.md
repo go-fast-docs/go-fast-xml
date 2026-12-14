@@ -280,7 +280,12 @@ element so far) as well as those to come.
   table, a cell's link goes to `Table.Cells` (also with `Options.Spans`,
   as core defines).
 - An item of an ordered list with no `marker` has its number (`1.`) as
-  `Marker`.
+  `Marker`, unless the item gives its own label (a `label` rule's
+  element first in it): the file's label is the marker and no number is
+  generated beside it. The same holds for a list read as lines of the
+  paragraph or the table cell it stands in: an item's line starts with
+  its number (`1. first`), or with the item's own label and no number
+  (`a) first`).
 - Blocks made by a rule are `native`. Everything from generic fallback is
   `inferred`.
 - A heading deeper than 6 has level 6 and its level in `Attrs["level"]`

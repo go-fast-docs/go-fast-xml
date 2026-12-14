@@ -404,7 +404,6 @@
     {"match": "copyright-year", "as": "inline", "space": true},
     {"match": "copyright-holder", "as": "inline", "space": true},
     {"match": "alt-text", "as": "inline"},
-    {"match": "label", "as": "label"},
-    {"match": "p/list/list-item/label", "as": "inline", "space": true}
+    {"match": "label", "as": "label"}
   ]
 }

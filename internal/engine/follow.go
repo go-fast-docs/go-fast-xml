@@ -202,6 +202,7 @@ func (e *Engine) rekey(from, to uint64) {
 // gives the note what was to follow the table.
 func (e *Engine) tableInNote(f *frame, t *table, end int64) {
 	s := f.resume
+	e.flushOwed(s)
 	if b, ok := t.block(e, f.start, end); ok && b.Table != nil {
 		var l blocktext.Lines
 		l.AddTable(b.Table, 0)

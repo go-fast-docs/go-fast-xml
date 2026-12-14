@@ -38,6 +38,7 @@ them); a reader that wants one body can ignore the parts.
 | `ack`, `app-group`, `app`, `notes`, `glossary`, `fn-group`, `ref-list` | sections, `title` a heading with the element's `id` as anchor |
 | `p` | paragraph, anchor `id` |
 | `list` | list; ordered when `list-type` is `order`, `alpha-*` or `roman-*`; `label` of an item is its `Marker` |
+| `list-item/label` | the item's `Marker`, in place of an ordered list's generated number; in a list read as lines of a `p` or a table cell, the start of the item's line (`a) first`), with no generated number beside it |
 | `def-list`/`def-item` | list; the `term` is the item, the `def` paragraphs follow at the item's depth |
 | `disp-quote`, `verse-group` | quote |
 | `preformat`, `code` | code (`Language` from `code@language`) |

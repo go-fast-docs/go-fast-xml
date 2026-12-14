@@ -103,17 +103,25 @@ type sink struct {
 	b    generic.Builder
 	// id names this use of the sink, for the blocks that follow its
 	// block (see follow).
-	id       uint64
-	opened   int // spans opened in the block's text, bounded
-	after    []gofastcore.Block
-	marker   string
-	start    int64
-	end      int64
-	pieces   int
-	pieceAt  int64
-	done     bool // an item has its text
-	fresh    bool // a line was just started (an item's marker written)
-	auto     bool // the marker is an ordered list's number, not from the file
+	id      uint64
+	opened  int // spans opened in the block's text, bounded
+	after   []gofastcore.Block
+	marker  string
+	start   int64
+	end     int64
+	pieces  int
+	pieceAt int64
+	done    bool // an item has its text
+	fresh   bool // a line was just started (an item's marker written)
+	auto    bool // the marker is an ordered list's number, not from the file
+	// owed: the number an ordered list generated for the item whose line
+	// was just started in this text (an item read as a line of a
+	// paragraph or a cell), with the space after it. It is written before
+	// the first text of the line (flushOwed), unless that is the item's
+	// own label: the file's label numbers the item, and the generated
+	// number gives way to it, as it does for an item with a block of its
+	// own (auto).
+	owed     string
 	verbatim bool // white space kept as written (code)
 	restart  bool // a part broke the block: the next text starts a block
 	// structure captures
@@ -130,7 +138,17 @@ func (s *sink) reset(kind sinkKind, start int64) {
 	s.b.Reset()
 	s.opened, s.after, s.marker = 0, nil, ""
 	s.structure, s.sb, s.levels, s.cut, s.href = false, s.sb[:0], s.levels[:0], false, ""
-	s.fresh, s.auto, s.verbatim = false, false, false
+	s.fresh, s.auto, s.verbatim, s.owed = false, false, false, ""
+}
+
+// flushOwed writes the generated number owed to the line just started in
+// s, before what is written next.
+func (e *Engine) flushOwed(s *sink) {
+	if s != nil && s.owed != "" {
+		m := s.owed
+		s.owed = ""
+		s.b.Append([]byte(m), false)
+	}
 }
 
 type blockRef struct {
@@ -703,6 +721,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 			if s.kind == skCapture {
 				s.b.Space()
 			} else {
+				e.flushOwed(s)
 				e.lineBreak(s, false)
 			}
 		}
@@ -1144,6 +1163,7 @@ func (e *Engine) startInline(f *frame, el *xmlread.Element) {
 		e.flushHeld()
 		s = e.newStray(el.Start)
 	}
+	e.flushOwed(s)
 	r := f.rule
 	if r.Space {
 		s.b.Space()
@@ -1263,8 +1283,12 @@ func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
 		}
 		return false
 	default: // skBlock, skCell
-		if r.As == profile.AsLabel && (s.kind == skCell || e.labelInline(s)) {
+		if r.As == profile.AsLabel && (s.kind == skCell || s.owed != "" || e.labelInline(s)) {
 			f.role = roleInline
+			// The item's own label, first on its line: it is the item's
+			// marker, and the number generated for the item is not
+			// written beside it.
+			s.owed = ""
 			if !s.fresh {
 				s.b.Space()
 			}
@@ -1289,23 +1313,25 @@ func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
 		case profile.AsItem:
 			f.role = roleInline
 			f.broken = s
+			e.flushOwed(s)
 			e.lineBreak(s, true)
 			if p := e.parent(); p != nil {
-				m := ""
 				if r.Marker != nil {
-					m, _ = e.value(r.Marker)
+					if m, _ := e.value(r.Marker); m != "" {
+						s.b.Append([]byte(m+" "), false)
+					}
 				} else if p.ordered {
+					// Written before the line's first text, unless that
+					// is the item's own label (owed).
 					p.counter++
-					m = strconv.Itoa(p.counter) + "."
-				}
-				if m != "" {
-					s.b.Append([]byte(m+" "), false)
+					s.owed = strconv.Itoa(p.counter) + ". "
 				}
 			}
 			s.fresh = true
 			return true
 		case profile.AsCell:
 			f.role = roleInline
+			e.flushOwed(s)
 			if !s.b.Empty() {
 				s.b.Append([]byte("\t"), true)
 			}
@@ -2122,6 +2148,14 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 	if el := r.Top(); el != nil {
 		preserve = preserve || el.Preserve
 	}
+	if s.owed != "" {
+		if spaceOnly(t) && !preserve {
+			// White space after the number is one with the space the
+			// number ends with.
+			return
+		}
+		e.flushOwed(s)
+	}
 	if e.doc != nil && s == e.doc.sink {
 		// A document rule's text: handed over (up to MaxAttachmentBytes),
 		// and gathered as its fallback paragraph, cut at MaxCellBytes.
@@ -2224,6 +2258,7 @@ func (e *Engine) givePiece(s *sink, at int64) bool {
 // is then read into as before.
 func (e *Engine) breakOpen(at int64) bool {
 	s := e.cur
+	e.flushOwed(s)
 	if s.structure {
 		return false
 	}
@@ -2369,6 +2404,7 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 		f.spaced.b.Space()
 	}
 	if f.broken != nil && f.broken == e.active() {
+		e.flushOwed(f.broken)
 		e.lineBreak(f.broken, true)
 	}
 	if f.held != nil {
@@ -2896,6 +2932,7 @@ func (e *Engine) keepAfter(s *sink, f *frame) {
 
 func (e *Engine) closeSink(f *frame) *sink {
 	s := f.sink
+	e.flushOwed(s)
 	e.cur = f.prevCur
 	f.sink = nil
 	return s
