@@ -272,22 +272,42 @@ func TestDocumentMaxChildren(t *testing.T) {
 	}
 }
 
+// The content of an embedded document is handed over whole up to
+// MaxAttachmentBytes (64 MiB), as an attachment is: it was cut at
+// MaxCellBytes (1 MiB), which cut the HTML page of a real notice. The
+// paragraph the body keeps when there is no child extractor is still
+// bounded by MaxCellBytes, and limit.exceeded says which was cut.
 func TestDocumentSizeBound(t *testing.T) {
-	long := strings.Repeat("<p>abc</p>", MaxCellBytes/10+100)
+	long := strings.Repeat("<p>abc</p>", 3*MaxCellBytes/10+100)
 	src := `<doc><sec><t>T</t><d>` + strings.NewReplacer("<", "&lt;", ">", "&gt;").Replace(long) + `</d></sec></doc>`
 	var got []handed
 	doc := docExtract(t, src, &got, nil, nil)
-	if len(got) != 1 || len(got[0].data) != MaxCellBytes || got[0].data != long[:MaxCellBytes] {
-		t.Fatalf("handed %d bytes", len(got[0].data))
+	if len(got) != 1 || got[0].data != long {
+		t.Fatalf("handed %d bytes of %d", len(got[0].data), len(long))
 	}
-	if !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+	if doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
 		t.Errorf("warnings %v", doc.Parts[0].Warnings)
 	}
-	// Without a child extractor the paragraph is cut the same way.
+	// XHTML, handed over as the bytes of the file.
+	xhtml := strings.Repeat("<p>abc</p>", 3*MaxCellBytes/10+100)
+	got = nil
+	doc = docExtract(t, `<doc><sec><t>T</t><content type="xhtml">`+xhtml+`</content></sec></doc>`, &got, nil, nil)
+	if len(got) != 1 || got[0].data != xhtml {
+		t.Fatalf("XHTML: handed %d bytes of %d", len(got[0].data), len(xhtml))
+	}
+	if doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		t.Errorf("XHTML: warnings %v", doc.Parts[0].Warnings)
+	}
+	// Without a child extractor the paragraph is cut at MaxCellBytes, and
+	// the warning says so.
 	doc = docExtract(t, src, nil, nil, nil)
 	bs := blocks(doc)
-	if len(bs) != 2 || len(bs[1].Text) > MaxCellBytes || !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+	if len(bs) != 2 || len(bs[1].Text) > MaxCellBytes || len(bs[1].Text) < MaxCellBytes/2 {
 		t.Errorf("%d blocks, %d bytes", len(bs), len(bs[len(bs)-1].Text))
+	}
+	want := fmt.Sprintf("1 text of embedded documents kept in the body longer than %d bytes cut", MaxCellBytes)
+	if !hasLimit(doc, want) {
+		t.Errorf("warnings %v, want %q", doc.Parts[0].Warnings, want)
 	}
 }
 

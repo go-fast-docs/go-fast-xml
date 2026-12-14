@@ -134,8 +134,8 @@ decoded text, media type `application/xhtml+xml; charset=utf-8`.
 Namespace declarations in scope but outside the element are not added.
 The child's name is the element and its parent and the anchor of the
 enclosing identified element (`item/description#guid`, the anchor cut to
-256 bytes). At most 1 MiB (`MaxCellBytes`) is handed over; a longer
-content is cut there, with `limit.exceeded`.
+256 bytes). At most 64 MiB (`MaxAttachmentBytes`) is handed over; a
+longer content is cut there, with `limit.exceeded`.
 
 The rule's **fallback** is a `block` of kind `paragraph` with the rule's
 `anchor`, `attrs` and `mark`: its text is the character data with the
@@ -145,8 +145,10 @@ block-level elements). The fallback is made when `when` finds no markup
 `Options.Child`, the depth limit, the child extractor refused or failed:
 then with `Attrs["media_type"]`), and past `MaxChildren` (10,000)
 documents (with `media_type` and `limit.exceeded`). When the child was
-extracted the body has no block for the element. Met inside an open
-block, a `document` rule's text stays in that block.
+extracted the body has no block for the element. The fallback paragraph
+is bounded by `MaxCellBytes` (1 MiB): a longer one is cut there, with
+`limit.exceeded`. Met inside an open block, a `document` rule's text
+stays in that block.
 
 The two links: the heading of the innermost `section` the element stands
 in (else the section's first block) carries `Attrs["children"]`, the

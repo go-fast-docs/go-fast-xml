@@ -44,9 +44,8 @@ Notices of three days of November 2026 (schema 3.2.5, 158 dev files:
 January 2019 (`ANNONCE`, 43 dev files).
 
 - dev: 201 read with `boamp`, 0 errors, 0 `Validate` failures; blocks:
-  heading 941, paragraph 1,108, table 8,957; nothing unmapped.
-  `limit.exceeded` on 1 file: an HTML page longer than 1 MiB is handed
-  over cut there.
+  heading 941, paragraph 1,108, table 8,957; nothing unmapped. The
+  longest HTML page (1,883,392 bytes) is handed over whole.
 - held-out: 70 read with `boamp`, 0 errors, 0 `Validate` failures;
   heading 308, paragraph 365, table 2,752; nothing unmapped.
 

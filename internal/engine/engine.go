@@ -399,12 +399,15 @@ type Engine struct {
 	DatesKept []KeptDate
 
 	// Embedded documents ("document" rules): the documents and where each
-	// came from, in file order. DocsCut counts contents cut to
-	// MaxCellBytes, ChildrenCut those not handed over past MaxChildren,
-	// Plain those kept as a paragraph because they held no markup.
+	// came from, in file order. DocsCut counts contents handed over cut
+	// to MaxAttachmentBytes, DocTextCut the texts kept in the body as a
+	// paragraph cut to MaxCellBytes, ChildrenCut those not handed over
+	// past MaxChildren, Plain those kept as a paragraph because they held
+	// no markup.
 	Children                    []*gofastcore.Document
 	ChildLocs                   []ChildLoc
 	DocsCut, ChildrenCut, Plain int
+	DocTextCut                  int
 	// AttachmentsCut counts attachments (base64) not handed over: past
 	// MaxAttachmentBytes or MaxChildren; AttachmentsBad those whose text
 	// is not base64.
@@ -2104,17 +2107,17 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 		preserve = preserve || el.Preserve
 	}
 	if e.doc != nil && s == e.doc.sink {
-		// A document rule's text: handed over, and gathered as its
-		// fallback paragraph, both cut at MaxCellBytes.
+		// A document rule's text: handed over (up to MaxAttachmentBytes),
+		// and gathered as its fallback paragraph, cut at MaxCellBytes.
 		e.docText(t)
 		if s.cut {
 			return
 		}
 		if s.b.Len()+len(t) > generic.MaxCellBytes {
 			t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-			// An attachment is handed over up to its own bound; only
-			// its fallback text is cut here.
-			s.cut, e.doc.cut = true, e.doc.cut || !e.doc.base64
+			// What is handed over has its own bound; only the fallback
+			// text is cut here.
+			s.cut = true
 		}
 	}
 	if s.cut {

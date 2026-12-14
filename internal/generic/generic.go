@@ -42,8 +42,8 @@ const (
 	// MaxValueBytes bounds the text of an attribute's note and an anchor.
 	MaxValueBytes = 1 << 20
 	// MaxCellBytes bounds a text that is not a block of its own: a table
-	// cell, a value, a label, an embedded document's content and its
-	// fallback text. A longer one is cut there (limit.exceeded). A block
+	// cell, a value, a label, and an embedded document's fallback text
+	// (its content handed over has the engine's MaxAttachmentBytes). A longer one is cut there (limit.exceeded). A block
 	// is never cut: it is bounded only by the text budget.
 	MaxCellBytes = 1 << 20
 	// MaxPendingBlocks bounds the notes (attribute notes, comments) that

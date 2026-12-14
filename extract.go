@@ -66,8 +66,10 @@ const (
 	EntityExpansionBase  = 1 << 20
 	EntityExpansionRatio = 8
 	// MaxCellBytes bounds a text that is not a block of its own: a table
-	// cell, a value, a label, an embedded document's content and its
-	// fallback text. A longer one is cut (limit.exceeded). A block is
+	// cell, a value, a label, and the paragraph the body keeps of an
+	// embedded document that is not handed over (the content handed over
+	// is bounded at 64 MiB, as an attachment's base64 is). A longer one
+	// is cut (limit.exceeded). A block is
 	// never cut by size: it is bounded only by the text budget
 	// (Limits.MaxTextBytes), which truncates it with limit.exceeded.
 	MaxCellBytes = generic.MaxCellBytes
@@ -553,7 +555,10 @@ func engineWarnings(part *gofastcore.Part, e *engine.Engine) {
 		limit(fmt.Sprintf("%s past 100000 in one block left out", plural(e.SpansCut, "span", "spans")))
 	}
 	if e.DocsCut > 0 {
-		limit(fmt.Sprintf("%s of embedded documents longer than %d bytes cut", plural(e.DocsCut, "content", "contents"), MaxCellBytes))
+		limit(fmt.Sprintf("%s of embedded documents longer than %d bytes cut", plural(e.DocsCut, "content", "contents"), engine.MaxAttachmentBytes))
+	}
+	if e.DocTextCut > 0 {
+		limit(fmt.Sprintf("%s of embedded documents kept in the body longer than %d bytes cut", plural(e.DocTextCut, "text", "texts"), MaxCellBytes))
 	}
 	if e.ChildrenCut > 0 {
 		limit(fmt.Sprintf("%s past %d not handed to the child extractor; their text is in the body", plural(e.ChildrenCut, "embedded document", "embedded documents"), maxChildren))
