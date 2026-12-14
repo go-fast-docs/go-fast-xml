@@ -29,7 +29,7 @@ for each `TEI` in turn. `text` and `group` are transparent.
 | `sp` | its blocks marked `tei.who`; `speaker` is the `Marker` of the speech's first block |
 | `stage` | paragraph, `tei.field=stage`, `tei.type` |
 | `castList`, `castGroup`, `castItem` | lists and items |
-| `note` | footnote, `Marker` from `@n`, `tei.type`, `tei.place`; inside a `p` or `l` it follows the block, which it does not cut (core's rule 9) |
+| `note` | footnote, `Marker` from `@n`, `tei.type`, `tei.place`; inside a `p` or `l` it follows the block, which it does not cut (core's rule 9); inside a `head` it follows the heading, and inside `titleStmt/title` it is a footnote where it stands, not text of `Metadata.Title` |
 | `pb`, `cb`, `milestone` | between blocks: a `note` of type `attribute` whose text is `@n` (`Attrs["attribute"]=n`, `tei.milestone=pb`); inside a `p`, `l`, `ab`, `head`, `stage`, `note`, `item` or `quote`: `@n` written in place in the block's text, set off by spaces (`The 13 teh the end`), and stored `element_data` notes after the block at the pb's offset: the label (`name=tei.milestone`, text `pb`) and `facs` and `ed` when given. A `milestone` inside a `p` or `stage` is read the same way (Folger's line numbers) |
 | `lb` | a line break (`break`: `\n` in the block; a space in a value); `lb[@break='no']`, a break inside a word, adds nothing; `lb@n` not read |
 | `choice` | every alternative stays in the text, in the file's order (`teh the`); each of `sic`, `corr`, `orig`, `reg`, `abbr`, `expan` also gives a stored `element_data` note after the block saying which it is (`name=tei.choice`, text `sic`, ...), at the element's offset |

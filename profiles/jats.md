@@ -46,7 +46,7 @@ them); a reader that wants one body can ignore the parts.
 | `table-wrap` | `label` a caption block, `caption` a caption block (both anchored at the table-wrap's `id`), `table` (XHTML, `thead/tr` header rows, `colspan`/`rowspan`) a table; `oasis:table` read as CALS; `table-wrap-foot` notes as footnotes |
 | `disp-formula` | MathML: a `formula` block, notation `plain`, text content, `Attrs["jats.math"]=mathml` (the part carries `input.unread_content` naming MathML); `tex-math`: `formula`, notation `latex`; `label` is the `Marker`; anchor = the formula's `id`; `alternatives` keeps every alternative |
 | `inline-formula`, `mml:*` in text | inline: the MathML's text stays in its paragraph |
-| `fn` | footnote, anchor `id`, `Marker` from `label` |
+| `fn` | footnote, anchor `id`, `Marker` from `label`; inside a `title` or the `article-title` it follows the heading and is not text of the title or of `Metadata.Title` |
 | `ref` | footnote, anchor `id` (what `xref@rid` points at), `Marker` from `label`, `jats.field=ref`; the citation's fields (`element-citation`, `mixed-citation` and their children) are its text, set off by spaces (`Smith J 2010 On tests Nature 1 2 10.1/x`) |
 | `supplementary-material`, `media` | caption block; `xlink:href` in `Attrs["jats.href"]` of the first block |
 | `xref` | link span to the target's `id` (`rid`) |

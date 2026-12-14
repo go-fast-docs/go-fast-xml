@@ -45,7 +45,7 @@ the two disagree.
 | `table`, `informaltable` | table: CALS (`tgroup`, `colspec`, `spanspec`, `morerows`) or HTML (`tr`, `td`, `th`, `thead`); `title`/`caption` a caption |
 | `mediaobject/imageobject/imagedata` | image, id = `fileref`; `textobject` and `alt` a paragraph (`db.field`) after it |
 | `equation` | `mathphrase` and MathML a `formula` (plain) |
-| `footnote` | footnote; inside a `para` it follows the paragraph, which it does not cut (core's rule 9) |
+| `footnote` | footnote; inside a `para` it follows the paragraph, which it does not cut (core's rule 9); inside a `title`, the document's too, it follows the heading and is not text of the title or of `Metadata.Title` |
 | `biblioentry`, `bibliomixed` | footnote, anchor = id, the entry's fields set off by spaces |
 | `indexterm` | **stored**: a block in the stored part, `stored=custom_xml`, text `primary secondary ...`; not body text |
 | `remark`, `annotation` | `note`, type `comment`; inside a paragraph, a note after it. An image in an `annotation` follows the note, whose text stays one block |

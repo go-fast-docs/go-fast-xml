@@ -135,3 +135,51 @@ func TestUnknownDeclaredEncoding(t *testing.T) {
 		t.Errorf("unknown label, encoding not recognised: %v", err)
 	}
 }
+
+// rfBuiltin reads src with the built-in profile its root selects.
+func rfBuiltin(t *testing.T, src, profile string) *gofastcore.Document {
+	t.Helper()
+	doc, err := ExtractBytes(t.Context(), []byte(src), nil)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if got := doc.Metadata.Extra[ExtraProfile]; got != profile {
+		t.Fatalf("read with the profile %q, want %q", got, profile)
+	}
+	return doc
+}
+
+// A footnote or a note written in the document's title, which a
+// "metadata" rule reads as a value, was fused into Metadata.Title and
+// the level-1 heading ("Rapport annuelVersion provisoire."). It is a
+// block of its own that follows the heading, as a section title's is.
+func TestNoteInDocumentTitle(t *testing.T) {
+	for _, c := range []struct{ name, profile, src, title, want string }{
+		{"DocBook", "docbook",
+			`<article xmlns="http://docbook.org/ns/docbook" version="5.0"><info><title>Rapport annuel<footnote><para>Version provisoire.</para></footnote> 2025</title></info>` +
+				`<section><title>Résultats<footnote><para>Chiffres non audités.</para></footnote></title><para>Texte.</para></section></article>`,
+			"Rapport annuel 2025",
+			"heading1:Rapport annuel 2025 | footnote:Version provisoire. | heading2:Résultats | footnote:Chiffres non audités. | paragraph:Texte."},
+		{"TEI", "tei",
+			`<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>Correspondance<note>Édition provisoire.</note></title></titleStmt>` +
+				`<publicationStmt><p>x</p></publicationStmt><sourceDesc><p>y</p></sourceDesc></fileDesc></teiHeader><text><body><div><head>Chapitre</head><p>Texte.</p></div></body></text></TEI>`,
+			"Correspondance",
+			"footnote:Édition provisoire. | paragraph:y | heading1:Chapitre | paragraph:Texte."},
+		{"JATS", "jats",
+			`<article article-type="research-article" dtd-version="1.2"><front><article-meta><title-group><article-title>Annual report<fn><p>Provisional.</p></fn></article-title></title-group></article-meta></front>` +
+				`<body><p>Text.</p></body></article>`,
+			"Annual report",
+			"heading1:Annual report | footnote:Provisional. | paragraph:Text."},
+	} {
+		doc := rfBuiltin(t, c.src, c.profile)
+		if doc.Metadata.Title != c.title {
+			t.Errorf("%s: Metadata.Title = %q, want %q", c.name, doc.Metadata.Title, c.title)
+		}
+		if s := strings.ReplaceAll(strings.TrimSpace(brief(blocks(doc))), "\n", " | "); s != c.want {
+			t.Errorf("%s: blocks\n got %s\nwant %s", c.name, s, c.want)
+		}
+	}
+}

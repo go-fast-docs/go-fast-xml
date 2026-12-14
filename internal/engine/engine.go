@@ -708,7 +708,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		}
 		return
 	}
-	if e.cur != nil && rule.Split && noteRule(rule) && (e.cur.kind == skBlock || e.cur.kind == skHeading || e.cur.kind == skItem) {
+	if e.cur != nil && rule.Split && noteRule(rule) && (e.cur.kind == skBlock || e.headingSink(e.cur) || e.cur.kind == skItem) {
 		// A footnote written in a block's text ("split") follows that
 		// block and does not cut it (core's rule 9).
 		id := e.cur.id
@@ -743,7 +743,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		e.startRule(f, el)
 		return
 	}
-	if rule.OutOfLine && e.cur != nil && (e.cur.kind == skBlock || e.cur.kind == skHeading || e.cur.kind == skItem || e.inLabel()) {
+	if rule.OutOfLine && e.cur != nil && (e.cur.kind == skBlock || e.headingSink(e.cur) || e.cur.kind == skItem || e.inLabel()) {
 		// An out-of-line note: a block of its own, which follows the
 		// block it stands in; the open block goes on after it.
 		id := e.cur.id // in a label, the label's: see labelAt
@@ -753,7 +753,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		return
 	}
 	if e.cur != nil && noteRule(rule) && rule.As != profile.AsLabel &&
-		(e.cur.kind == skCell || rule.As == profile.AsNote && (e.cur.kind == skBlock || e.cur.kind == skHeading)) {
+		(e.cur.kind == skCell || rule.As == profile.AsNote && (e.cur.kind == skBlock || e.headingSink(e.cur))) {
 		// A note in a cell follows the table, and a note rule's element
 		// in a paragraph or a heading follows that block (rule 8): a
 		// block of its own, not text of the block it stands in.
@@ -790,6 +790,22 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		e.flushStray()
 	}
 	e.startRule(f, el)
+}
+
+// headingSink reports whether s is the text of a heading: a heading
+// rule's, or the document's title, a "metadata" rule of field title whose
+// element's text is read as a value (and, with "also_heading", is a
+// heading too). A footnote or a note written in either is a block of its
+// own that follows the heading, not text of the title.
+func (e *Engine) headingSink(s *sink) bool {
+	if s.kind == skHeading {
+		return true
+	}
+	if s.kind != skCapture {
+		return false
+	}
+	f := e.sinkFrame(s)
+	return f != nil && f.capture == nil && f.rule != nil && f.rule.As == profile.AsMetadata && f.rule.Field == "title"
 }
 
 // inLabel reports whether the open sink is a label's.
@@ -2823,13 +2839,15 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		}
 	case profile.AsMetadata:
 		v := f.val
+		var id uint64
 		if f.sink != nil {
 			s := e.closeSink(f)
-			v = s.b.String()
+			v, id = s.b.String(), s.id
 			e.keepAfter(s, f)
 			e.putSink(s)
 		}
-		e.metadata(f, v, end)
+		// A note written in the title follows the title's heading.
+		e.placed(id, e.metadata(f, v, end))
 	case profile.AsStored:
 		s := e.closeSink(f)
 		if text := s.b.String(); text != "" {
@@ -2979,8 +2997,9 @@ func (e *Engine) flushLabel() {
 		Loc: gofastcore.Location{Offset: l.start, Length: max(l.end-l.start, 0)}}, f, false))
 }
 
-// metadata sets a metadata field.
-func (e *Engine) metadata(f *frame, v string, end int64) {
+// metadata sets a metadata field. It returns the heading a title rule
+// with "also_heading" made, if any.
+func (e *Engine) metadata(f *frame, v string, end int64) (heading blockRef) {
 	r := f.rule
 	if v == "" {
 		return
@@ -2997,7 +3016,7 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 			e.setExtra("title", v, r.Join)
 		}
 		if r.AlsoHeading > 0 {
-			e.add(gofastcore.Block{Kind: gofastcore.KindHeading, Level: uint8(r.AlsoHeading), Text: v,
+			heading = e.add(gofastcore.Block{Kind: gofastcore.KindHeading, Level: uint8(r.AlsoHeading), Text: v,
 				Loc: gofastcore.Location{Offset: f.start, Length: max(end-f.start, 0)}}, f, true)
 		}
 	case "author":
@@ -3049,6 +3068,7 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 	case "extra":
 		e.setExtra(r.Key, v, r.Join)
 	}
+	return heading
 }
 
 // KeptDate is a date a "metadata" rule of field created or modified read
