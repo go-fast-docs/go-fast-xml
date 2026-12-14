@@ -27,7 +27,7 @@ them.
 | Element | Output |
 |---|---|
 | root `cbc:ID`, `ContractFolderID`, `VersionID`, `IssueTime`, `RegulatoryDomain`, `NoticeTypeCode` (+ `listName`), `NoticeLanguageCode` (+ `listName`, `listID`), `UBLVersionID`, `CustomizationID`, `ProfileID`, `RequestedPublicationDate`, `PlannedDate` | `Metadata.Extra` under `eforms.` (`eforms.notice_id`, `eforms.notice_type`, ...) |
-| root `cbc:IssueDate` | `Metadata.Created`; written with a time zone (`2025-01-14+00:00`) it is not an ISO date and stays as written in `Extra["created"]` |
+| root `cbc:IssueDate` | `Metadata.Created`: an `xsd:date`, written with a time zone as eForms writes it (`2025-01-14+01:00`, `2025-01-14Z`) or without; the start of that day in the zone it names (`2025-01-14T00:00:00+01:00`), in UTC when it names none |
 | root `cac:ProcurementProject/cbc:Name` | `Metadata.Title` and a level-1 heading; a notice in several languages has one heading per `Name`, their `languageID`s in `Extra["eforms.title_language"]` |
 | root `ProcurementProject/Description`, `Note` | paragraphs, `Attrs["eforms.field"]`, `eforms.languageID` |
 | other children of the root `ProcurementProject` | a table each, names from `ProcurementProject/` (`ProcurementProject/MainCommodityClassification/ItemClassificationCode`, `.../@listName`) |

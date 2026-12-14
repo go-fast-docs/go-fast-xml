@@ -393,6 +393,10 @@ type Engine struct {
 	// already waited for the block they stand in.
 	NotesCut int
 	Controls int
+	// DatesKept lists the dates of "metadata" rules (created, modified)
+	// that are not dates that can be read, kept as written in
+	// Metadata.Extra: each element name and key once, in file order.
+	DatesKept []KeptDate
 
 	// Embedded documents ("document" rules): the documents and where each
 	// came from, in file order. DocsCut counts contents cut to
@@ -3026,6 +3030,9 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 			m.Modified = t
 		default:
 			e.setExtra(r.Field, v, r.Join)
+			if !ok {
+				e.keptDate(f.qname, r.Field)
+			}
 		}
 	case "description":
 		e.setExtra("description", v, r.Join)
@@ -3041,8 +3048,33 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 	}
 }
 
+// KeptDate is a date a "metadata" rule of field created or modified read
+// that is not a date that can be read: Element is the name of its element
+// as the file writes it, and Key its key in Metadata.Extra, where it is
+// kept as written.
+type KeptDate struct {
+	Element, Key string
+}
+
+// MaxDatesKept bounds the dates listed in Engine.DatesKept: an element
+// name and a key are listed once, and a profile's rules name few.
+const MaxDatesKept = 64
+
+// keptDate records that the date of the element named name was kept as
+// written in Metadata.Extra under key.
+func (e *Engine) keptDate(name, key string) {
+	d := KeptDate{Element: generic.CleanName(generic.CutString(name, generic.MaxNameBytes), &e.scratch), Key: key}
+	if len(e.DatesKept) < MaxDatesKept && !slices.Contains(e.DatesKept, d) {
+		e.DatesKept = append(e.DatesKept, d)
+	}
+}
+
+// parseDate reads a date as the formats the profiles read write it. A
+// date with no time is the start of its day (00:00:00), in the zone it
+// names (the xsd:date 2025-01-14+01:00 is 2025-01-14T00:00:00+01:00,
+// 2025-01-14Z is 2025-01-14T00:00:00Z), in UTC when it names none.
 func parseDate(s string) (time.Time, bool) {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02", "2006-01-02Z07:00"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}

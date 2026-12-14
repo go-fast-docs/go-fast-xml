@@ -442,6 +442,13 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		doc.Metadata.Extra[ExtraProfile] = d.used.Name()
 	}
 	docWarnings(doc, rep, enc, dec, stats)
+	if d.eng != nil {
+		for _, k := range d.eng.DatesKept {
+			// As go-fast-ooxml, go-fast-odf and go-fast-pdf word it.
+			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
+				fmt.Sprintf("%s is not a date that can be read; it is kept as written in Metadata.Extra[%q]", "the date of the element "+k.Element, k.Key))
+		}
+	}
 	if ignored != "" {
 		// As go-fast-html words it for its Charset.
 		doc.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
