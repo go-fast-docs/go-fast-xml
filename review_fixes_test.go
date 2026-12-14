@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/go-fast-docs/go-fast-core"
 )
@@ -222,3 +223,61 @@ func TestItemLabelInParagraphAndCell(t *testing.T) {
 		t.Errorf("blocks\n got %q\nwant %q", got, want)
 	}
 }
+
+// A label that names no encoding is reported whatever decided the
+// encoding: a document with a byte order mark is read by it, as before,
+// and xml.charset_unsupported names the label, which was not said.
+func TestUnknownDeclaredEncodingAfterBOM(t *testing.T) {
+	utf16 := func(s string, be bool) []byte {
+		var b []byte
+		for _, u := range utf16Units("\uFEFF" + s) {
+			if be {
+				b = append(b, byte(u>>8), byte(u))
+			} else {
+				b = append(b, byte(u), byte(u>>8))
+			}
+		}
+		return b
+	}
+	body := "<doc><p>caf\u00e9 \u20ac</p></doc>"
+	for _, c := range []struct {
+		name string
+		src  []byte
+		enc  string
+		want string // "" for no warning
+	}{
+		{"UTF-8 BOM, unknown label", []byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF8-BOM\"?>" + body), "utf-8",
+			`the document declares the encoding "utf8-bom", which is not decoded; it was read as UTF-8`},
+		{"UTF-16LE BOM, unknown label", utf16(`<?xml version="1.0" encoding="x-nonsense"?>`+body, false), "utf-16le",
+			`the document declares the encoding "x-nonsense", which is not decoded; it was read as utf-16le`},
+		{"UTF-16BE BOM, unknown label", utf16(`<?xml version="1.0" encoding="x-nonsense"?>`+body, true), "utf-16be",
+			`the document declares the encoding "x-nonsense", which is not decoded; it was read as utf-16be`},
+		{"UTF-16LE, no BOM, unknown label", utf16(`<?xml version="1.0" encoding="x-nonsense"?>`+body, false)[2:], "utf-16le",
+			`the document declares the encoding "x-nonsense", which is not decoded; it was read as utf-16le`},
+		// A label that is known is not reported here, whatever it names.
+		{"UTF-8 BOM, UTF-8", []byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + body), "utf-8", ""},
+		{"UTF-8 BOM, windows-1252", []byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"windows-1252\"?>" + body), "utf-8", ""},
+		{"UTF-16LE BOM, UTF-16", utf16(`<?xml version="1.0" encoding="UTF-16"?>`+body, false), "utf-16le", ""},
+		{"UTF-8 BOM, no declaration", []byte("\xEF\xBB\xBF" + body), "utf-8", ""},
+	} {
+		doc, err := ExtractBytes(t.Context(), c.src, nil)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got := doc.Parts[0].Blocks[0].Text; got != "caf\u00e9 \u20ac" {
+			t.Errorf("%s: text %q", c.name, got)
+		}
+		if got := doc.Metadata.Extra[ExtraEncoding]; got != c.enc {
+			t.Errorf("%s: Extra[encoding] = %q, want %q", c.name, got, c.enc)
+		}
+		if got := warned(doc, WarnCharsetUnsupported); got != c.want {
+			t.Errorf("%s: xml.charset_unsupported %q, want %q", c.name, got, c.want)
+		}
+		if w := warned(doc, gofastcore.WarnTextEncodingDetected); w != "" {
+			t.Errorf("%s: text.encoding_detected %q, want none", c.name, w)
+		}
+	}
+}
+
+func utf16Units(s string) []uint16 { return utf16.Encode([]rune(s)) }

@@ -96,6 +96,21 @@ func TestUnknownLabel(t *testing.T) {
 	if r, err := Sniff([]byte(`<?xml version="1.0" encoding="windows-1252"?><a/>`)); err != nil || r.Unsupported != "" {
 		t.Errorf("known label: %+v, %v", r, err)
 	}
+	// After a byte order mark the mark decides, and the unknown label is
+	// reported all the same; a known one is not.
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF8-BOM\"?><a/>")); err != nil || !r.UTF8 || r.Skip != 3 || r.Unsupported != "utf8-bom" || r.Contradicted() {
+		t.Errorf("byte order mark, unknown label: %+v, %v", r, err)
+	}
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?><a/>")); err != nil || r.Unsupported != "" {
+		t.Errorf("byte order mark, UTF-8: %+v, %v", r, err)
+	}
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"windows-1252\"?><a/>")); err != nil || r.Unsupported != "" || !r.Contradicted() {
+		t.Errorf("byte order mark, windows-1252: %+v, %v", r, err)
+	}
+	// An encoding given from outside: the declaration is not looked at.
+	if r, err := SniffAs([]byte(`<?xml version="1.0" encoding="x-nonsense"?><a/>`), charset.UTF8); err != nil || r.Unsupported != "" {
+		t.Errorf("given from outside: %+v, %v", r, err)
+	}
 }
 
 func TestInvalidCounted(t *testing.T) {
