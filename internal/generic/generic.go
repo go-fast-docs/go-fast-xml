@@ -82,11 +82,12 @@ type Out struct {
 	// NotesCut counts the notes left out because MaxPendingBlocks notes
 	// already waited for the block they stand in.
 	NotesCut int
-	// TablesCut counts the tables reading stopped in that are given
-	// with the rows read whole before that, and TableCuts has the
-	// first MaxTableCuts of them.
-	TablesCut int
-	TableCuts []*gofastcore.Table
+	// TableCuts has the first MaxTableCuts tables reading stopped in,
+	// each given with the rows read whole before that. TablesCut counts
+	// those known to have lost a row (TableCut.Dropped), TablesOpen the
+	// others.
+	TablesCut, TablesOpen int
+	TableCuts             []TableCut
 	// Hint is the room for blocks the part is given when its first block
 	// is added (see BlocksHint); zero lets the part grow from nothing.
 	Hint int
@@ -133,12 +134,26 @@ func (o *Out) charge(b *gofastcore.Block) bool {
 // MaxTableCuts bounds the tables TableCut keeps the rows of.
 const MaxTableCuts = 8
 
+// TableCut is a table reading stopped in. Dropped: a row of the file was
+// left out of it, the row being read where reading stopped or rows the
+// budget could not take. Else all that is known is that reading stopped
+// before the table's element ended: every row read is there, and the
+// file may have more.
+type TableCut struct {
+	Table   *gofastcore.Table
+	Dropped bool
+}
+
 // TableCut records a table that reading stopped in, given with its
-// first rows whole: limit.exceeded says after which row.
-func (o *Out) TableCut(t *gofastcore.Table) {
-	o.TablesCut++
+// first rows whole: limit.exceeded says up to which row.
+func (o *Out) TableCut(t *gofastcore.Table, dropped bool) {
+	if dropped {
+		o.TablesCut++
+	} else {
+		o.TablesOpen++
+	}
 	if len(o.TableCuts) < MaxTableCuts {
-		o.TableCuts = append(o.TableCuts, t)
+		o.TableCuts = append(o.TableCuts, TableCut{t, dropped})
 	}
 }
 

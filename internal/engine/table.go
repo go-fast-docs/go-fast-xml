@@ -686,9 +686,9 @@ func (e *Engine) noCells(cells []*profile.Value) bool {
 // taken the cost of its rows from the text budget as they were read, so
 // what is left to take is the block's own cost. When the budget has not
 // got that, or is spent, rows are left out from the end until what they
-// free pays for it. A table reading stopped in is counted, with the rows
-// it keeps, for limit.exceeded (Out.TableCuts); one that keeps no row of
-// the file makes no block.
+// free pays for it. A table reading stopped in is recorded for
+// limit.exceeded (Out.TableCuts), with whether a row is known to be left
+// out; one that keeps no row of the file makes no block.
 func (e *Engine) addTable(t *table, b gofastcore.Block, f *frame, own bool) blockRef {
 	e.paying = t
 	ref := e.add(b, f, own)
@@ -752,7 +752,9 @@ func (e *Engine) payTable(t *table, b *gofastcore.Block, cost int) bool {
 	}
 	t.charged = 0
 	if trimmed || t.short || e.out.Spent() {
-		e.out.TableCut(tb)
+		// A row is known to be left out, or only that reading stopped
+		// before the table's element ended.
+		e.out.TableCut(tb, trimmed || t.short)
 	}
 	if trimmed {
 		// The budget could not take the rows read: nothing follows.

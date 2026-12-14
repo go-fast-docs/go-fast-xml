@@ -17,6 +17,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/limittest"
 	"github.com/go-fast-docs/go-fast-xml/internal/engine"
+	"github.com/go-fast-docs/go-fast-xml/internal/generic"
 )
 
 // rowsInput is a document of one table made as it is read: head, then
@@ -122,6 +123,65 @@ func (r *rowsReader) ReadAt(p []byte, off int64) (int, error) {
 		n += copy(p[n:], piece)
 	}
 	return n, nil
+}
+
+// TestStopMessage: what limit.exceeded says of the tables reading
+// stopped in. A table that lost a row is cut off after its last row; of
+// a table whose rows read are all there, only that reading stopped
+// inside it is said.
+func TestStopMessage(t *testing.T) {
+	tb := func(rows int) *gofastcore.Table { return &gofastcore.Table{Rows: make([][]string, rows)} }
+	part := func(ts ...*gofastcore.Table) *gofastcore.Part {
+		p := &gofastcore.Part{}
+		for _, x := range ts {
+			p.Blocks = append(p.Blocks, gofastcore.Block{Kind: gofastcore.KindParagraph}, gofastcore.Block{Kind: gofastcore.KindTable, Table: x})
+		}
+		return p
+	}
+	a, b, c, d := tb(3), tb(5), tb(7), tb(9)
+	many := func(dropped bool) (*gofastcore.Part, *generic.Out) {
+		out := &generic.Out{}
+		var ts []*gofastcore.Table
+		for i := range 10 {
+			ts = append(ts, tb(i+1))
+			out.TableCut(ts[i], dropped)
+		}
+		return part(ts...), out
+	}
+	manyCutPart, manyCut := many(true)
+	manyOpenPart, manyOpen := many(false)
+	for _, c := range []struct {
+		part *gofastcore.Part
+		out  *generic.Out
+		want string
+	}{
+		{part(), &generic.Out{}, "reading stopped with about 12 bytes of input left unread"},
+		{part(a), cuts(a, true), "the table is cut off after its row 3; reading stopped with about 12 bytes of input left unread"},
+		{part(a), cuts(a, false), "reading stopped inside a table, which has its rows up to row 3; rows after it, if the file has any, are not read; about 12 bytes of input left unread"},
+		// Named in the order of the blocks, whatever order they ended in.
+		{part(a, b), cuts(b, true, a, true), "2 tables are cut off: after their rows 3, 5, in the order of their blocks; reading stopped with about 12 bytes of input left unread"},
+		{part(a, b), cuts(b, false, a, false), "reading stopped inside 2 tables, which have their rows up to rows 3, 5, in the order of their blocks; rows after those, if the file has any, are not read; about 12 bytes of input left unread"},
+		{part(a, b), cuts(a, true, b, false), "the table is cut off after its row 3; reading stopped inside a table, which has its rows up to row 5; rows after it, if the file has any, are not read; about 12 bytes of input left unread"},
+		{part(a, b, c, d), cuts(d, false, c, true, b, false, a, true), "2 tables are cut off: after their rows 3, 7, in the order of their blocks; reading stopped inside 2 tables, which have their rows up to rows 5, 9, in the order of their blocks; rows after those, if the file has any, are not read; about 12 bytes of input left unread"},
+		// A table of a part before this one: in the order they ended.
+		{part(a), cuts(b, true, a, true), "2 tables are cut off: after their rows 5, 3, in the order of their blocks; reading stopped with about 12 bytes of input left unread"},
+		{manyCutPart, manyCut, "10 tables are cut off: after their rows 1, 2, 3, 4, 5, 6, 7, 8, in the order of their blocks (the first 8); reading stopped with about 12 bytes of input left unread"},
+		{manyOpenPart, manyOpen, "reading stopped inside 10 tables, which have their rows up to rows 1, 2, 3, 4, 5, 6, 7, 8, in the order of their blocks (the first 8); rows after those, if the file has any, are not read; about 12 bytes of input left unread"},
+	} {
+		if got := stopMessage(c.part, c.out, 12); got != c.want {
+			t.Errorf("stopMessage:\n got %q\nwant %q", got, c.want)
+		}
+	}
+}
+
+// cuts records tables reading stopped in: a table, then whether it lost
+// a row, and so on.
+func cuts(args ...any) *generic.Out {
+	out := &generic.Out{}
+	for i := 0; i < len(args); i += 2 {
+		out.TableCut(args[i].(*gofastcore.Table), args[i+1].(bool))
+	}
+	return out
 }
 
 var tableCutRE = regexp.MustCompile(`^the limit on text \(Limits\.MaxTextBytes\) was reached; the table is cut off after its row (\d+); reading stopped with about (\d+) bytes of input left unread$`)
@@ -297,6 +357,7 @@ func TestTableCutBuiltInSamples(t *testing.T) {
 		return strings.Join(r, "\x00")
 	}
 	cut, tables := 0, 0
+	forms := map[bool]map[bool]int{false: {}, true: {}} // said cut off, said stopped inside
 	inputs := map[string][]byte{}
 	for _, name := range files {
 		if strings.HasSuffix(name, ".want") || strings.HasSuffix(name, ".json") {
@@ -332,6 +393,15 @@ func TestTableCutBuiltInSamples(t *testing.T) {
 	}
 	b.WriteString(`</tbody></table><table-wrap-foot><fn id="f1"><p>Foot.</p></fn></table-wrap-foot></table-wrap><p>After.</p></body></article>`)
 	inputs["an HTML table with spans, links and lists in its cells"] = []byte(b.String())
+	// A table whose rows are all read before reading stops further on
+	// in its element, in a note longer than the budget has left.
+	b.Reset()
+	b.WriteString(`<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="fr"><file id="f1">`)
+	for i := range 30 {
+		fmt.Fprintf(&b, `<unit id="u%d"><segment><source>Day %d is cold.</source><target>Le jour %d est froid.</target></segment></unit>`, i, i, i)
+	}
+	b.WriteString(`<notes><note id="n1">` + strings.Repeat("A long note. ", 4000) + `</note></notes></file></xliff>`)
+	inputs["an XLIFF 2 file with a long note after its units"] = []byte(b.String())
 	names := slices.Sorted(maps.Keys(inputs))
 	for _, name := range names {
 		src := inputs[name]
@@ -360,7 +430,7 @@ func TestTableCutBuiltInSamples(t *testing.T) {
 			}
 			cost, said := int64(0), ""
 			for _, w := range doc.AllWarnings() {
-				if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "cut off") {
+				if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "Limits.MaxTextBytes") {
 					said = w.Message
 				}
 			}
@@ -404,18 +474,26 @@ func TestTableCutBuiltInSamples(t *testing.T) {
 				t.Errorf("%s: the blocks cost %d under a limit of %d", name, cost, limit)
 			}
 			// limit.exceeded names the tables reading stopped in, by
-			// their rows, in the order of their blocks: each table cut
-			// short is one of them. (A table whose rows were all read
-			// before reading stopped further on in its element is one
-			// too: what follows it was not read.)
-			var saidRows []string
-			if m := regexp.MustCompile(`reached; (?:the table is cut off after its row (\d+)|\d+ tables are cut off: after their rows ([\d, ]+), in the order of their blocks); reading stopped`).FindStringSubmatch(said); m != nil {
-				saidRows = strings.Split(m[1]+m[2], ", ")
+			// their rows, in the order of their blocks. One it says is
+			// cut off has lost a row: it is shorter than the table read
+			// with no limit. One it says reading stopped inside has
+			// every row read, all of the table's or not. Each table
+			// that is shorter is named in one of the two.
+			var saidCut, saidOpen []string
+			if m := regexp.MustCompile(`(?:the table is cut off after its row (\d+)|\d+ tables are cut off: after their rows ([\d, ]+), in the order of their blocks); `).FindStringSubmatch(said); m != nil {
+				saidCut = strings.Split(m[1]+m[2], ", ")
 			}
-			if !subsequence(short, saidRows) || !subsequence(saidRows, rowCounts) {
+			if m := regexp.MustCompile(`reading stopped inside (?:a table, which has its rows up to row (\d+); rows after it|\d+ tables, which have their rows up to rows ([\d, ]+), in the order of their blocks; rows after those), if the file has any, are not read; about \d+ bytes of input left unread$`).FindStringSubmatch(said); m != nil {
+				saidOpen = strings.Split(m[1]+m[2], ", ")
+			}
+			forms[len(saidCut) > 0][len(saidOpen) > 0]++
+			if !subsequence(saidCut, short) || !subsequence(saidCut, rowCounts) || !subsequence(saidOpen, rowCounts) || len(short) > len(saidCut)+len(saidOpen) {
 				t.Errorf("%s, limit %d: tables of %v rows, those cut short of %v, limit.exceeded says %q", name, limit, rowCounts, short, said)
 			}
 		}
+	}
+	if forms[true][false] < 100 || forms[false][true] < 5 || forms[true][true] < 1 {
+		t.Errorf("readings whose message names tables cut off only: %d, tables reading stopped inside only: %d, both: %d", forms[true][false], forms[false][true], forms[true][true])
 	}
 	if cut < 200 {
 		t.Errorf("%d tables cut short in %d read", cut, tables)

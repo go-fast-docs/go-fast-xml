@@ -851,43 +851,73 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 	}
 	switch {
 	case out.Stopped, out.Full:
-		limit(gofastcore.TextLimitMessage(tableCutMessage(part, out) + fmt.Sprintf("reading stopped with about %d bytes of input left unread", max(size-at, 0))))
+		limit(gofastcore.TextLimitMessage(stopMessage(part, out, max(size-at, 0))))
 	case runErr != nil:
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, fmt.Sprintf("reading stopped: %v", runErr))
 	}
 }
 
-// tableCutMessage says, for limit.exceeded, which tables reading stopped
-// in and after which of their rows: "the table is cut off after its row
-// 12; ", the row counted in the block's rows, header rows with it. It is
-// "" when reading stopped in no table that kept rows. Several tables
-// are named in the order of their blocks in the part.
-func tableCutMessage(part *gofastcore.Part, out *generic.Out) string {
-	switch n := out.TablesCut; {
-	case n == 0:
-		return ""
-	case n == 1:
-		return fmt.Sprintf("the table is cut off after its row %d; ", len(out.TableCuts[0].Rows))
-	default:
-		rows := make([]string, 0, len(out.TableCuts))
-		for i := range part.Blocks {
-			if t := part.Blocks[i].Table; t != nil && slices.Contains(out.TableCuts, t) {
-				rows = append(rows, strconv.Itoa(len(t.Rows)))
-			}
+// stopMessage says, for limit.exceeded, where reading stopped at the
+// text budget: which tables it stopped in, with unread bytes of input
+// left. A table known to have lost a row (the row being read, or rows
+// the budget could not take) "is cut off after its row N". Of a table
+// whose rows read are all there, it is only known that reading stopped
+// before its element ended: it "has its rows up to row N", and the file
+// may or may not have more. A row is counted in the block's rows, header
+// rows with it. Several tables are named in the order of their blocks
+// in the part.
+func stopMessage(part *gofastcore.Part, out *generic.Out, unread int64) string {
+	var cut, open []string
+	add := func(c generic.TableCut) {
+		if n := strconv.Itoa(len(c.Table.Rows)); c.Dropped {
+			cut = append(cut, n)
+		} else {
+			open = append(open, n)
 		}
-		if len(rows) < len(out.TableCuts) {
-			// One stands in a part before this one: as they ended.
-			rows = rows[:0]
-			for _, t := range out.TableCuts {
-				rows = append(rows, strconv.Itoa(len(t.Rows)))
-			}
-		}
-		more := ""
-		if n > len(rows) {
-			more = fmt.Sprintf(" (the first %d)", len(rows))
-		}
-		return fmt.Sprintf("%d tables are cut off: after their rows %s, in the order of their blocks%s; ", n, strings.Join(rows, ", "), more)
 	}
+	found := 0
+	for i := range part.Blocks {
+		if t := part.Blocks[i].Table; t != nil {
+			if k := slices.IndexFunc(out.TableCuts, func(c generic.TableCut) bool { return c.Table == t }); k >= 0 {
+				add(out.TableCuts[k])
+				found++
+			}
+		}
+	}
+	if found < len(out.TableCuts) {
+		// One stands in a part before this one: as they ended.
+		cut, open = cut[:0], open[:0]
+		for _, c := range out.TableCuts {
+			add(c)
+		}
+	}
+	first := func(named, all int) string {
+		if all > named {
+			return fmt.Sprintf(" (the first %d)", named)
+		}
+		return ""
+	}
+	var b strings.Builder
+	switch n := out.TablesCut; {
+	case n == 1 && len(cut) == 1:
+		fmt.Fprintf(&b, "the table is cut off after its row %s; ", cut[0])
+	case n > 0 && len(cut) == 0:
+		// Past the tables named (MaxTableCuts).
+		fmt.Fprintf(&b, "%d more tables are cut off; ", n)
+	case n > 0:
+		fmt.Fprintf(&b, "%d tables are cut off: after their rows %s, in the order of their blocks%s; ", n, strings.Join(cut, ", "), first(len(cut), n))
+	}
+	switch n := out.TablesOpen; {
+	case n == 0:
+		fmt.Fprintf(&b, "reading stopped with about %d bytes of input left unread", unread)
+	case n == 1 && len(open) == 1:
+		fmt.Fprintf(&b, "reading stopped inside a table, which has its rows up to row %s; rows after it, if the file has any, are not read; about %d bytes of input left unread", open[0], unread)
+	case len(open) == 0:
+		fmt.Fprintf(&b, "reading stopped inside %d more tables; rows after those they have, if the file has any, are not read; about %d bytes of input left unread", n, unread)
+	default:
+		fmt.Fprintf(&b, "reading stopped inside %d tables, which have their rows up to rows %s, in the order of their blocks%s; rows after those, if the file has any, are not read; about %d bytes of input left unread", n, strings.Join(open, ", "), first(len(open), n), unread)
+	}
+	return b.String()
 }
 
 // textWarnings says of each part with no text which it is: a part of
