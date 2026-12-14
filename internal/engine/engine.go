@@ -283,9 +283,12 @@ type frame struct {
 	href    string
 	title   string
 	valAttr string
-	// spaced: the sink of an inline "space" rule, given a space when the
-	// element ends.
-	spaced *sink
+	// spaced: the sink of an inline "space" rule's element. When the
+	// element ends, a space is owed after it: written at once when the
+	// rule says "always" (spaceAlways), else when an element starts next
+	// (Engine.owe).
+	spaced      *sink
+	spaceAlways bool
 	// broken: the sink a block, list or item was read into as lines; a
 	// line break is owed after the element ends, written before the next
 	// text (none at the block's end: white space there is dropped).
@@ -379,14 +382,23 @@ type Engine struct {
 	stored *gofastcore.Part
 	usedBy bool // the first part was started by a part rule
 
-	frames  []frame
-	attrs   []xmlread.Attr // the element being started
-	cur     *sink
-	stray   *sink
-	strayAt int
-	marks   []mark
-	anchors []anchorAt
-	label   *labelAt
+	frames []frame
+	attrs  []xmlread.Attr // the element being started
+	// The inline "space" rule sets an element off from an element next
+	// to it, with no character data between the two. after is the sink an
+	// element last ended in, and owe the sink a "space" element last
+	// ended in, each with the sink's gen, while no character data has been
+	// written since: a "space" element that starts in after is given a
+	// space before it, and an element that starts in owe is given the
+	// space owed after the one before it.
+	after, owe       *sink
+	afterGen, oweGen uint64
+	cur              *sink
+	stray            *sink
+	strayAt          int
+	marks            []mark
+	anchors          []anchorAt
+	label            *labelAt
 	// within, when above zero, is the number of open frames a block
 	// being added stands in: a label written as a paragraph of its own
 	// belongs to its container, not to the element opened after it.
@@ -602,6 +614,14 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 	e.attrs = el.Attrs
 	e.frames = append(e.frames, frame{name: profile.QName{URI: e.p.ElementNamespace(el.URI), Local: el.Local}, qname: el.Name, start: el.Start})
 	f := e.top()
+	if e.owe != nil {
+		// An element starts right after a "space" element ended: the
+		// space owed between the two.
+		if s := e.active(); s == e.owe && s.gen == e.oweGen {
+			s.b.Space()
+		}
+		e.owe = nil
+	}
 	if kept := e.p.KeptAttrs(); len(kept) > 0 {
 		for _, a := range el.Attrs {
 			for _, q := range kept {
@@ -641,10 +661,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 			e.count(e.unmapped, el.Name)
 		} else if rule.As == profile.AsInline && s != nil {
 			e.withValues(f, rule)
-			if rule.Space {
-				s.b.Space()
-				f.spaced = s
-			}
+			e.spaceBefore(f, rule, s)
 			if rule.Value != nil {
 				e.inlineValue(r, rule, el)
 			}
@@ -1165,10 +1182,7 @@ func (e *Engine) startInline(f *frame, el *xmlread.Element) {
 	}
 	e.flushOwed(s)
 	r := f.rule
-	if r.Space {
-		s.b.Space()
-		f.spaced = s
-	}
+	e.spaceBefore(f, r, s)
 	f.span, f.spanGen, f.textAt = s, s.gen, len(s.b.Text())
 	if r.Link != nil {
 		f.href, _ = e.resolve(f, r.Link, "", useLink)
@@ -1189,6 +1203,21 @@ func (e *Engine) startInline(f *frame, el *xmlread.Element) {
 		e.openSpan(f, s)
 	}
 	e.extras(f, r)
+}
+
+// spaceBefore starts an inline element with a "space" rule in s: the
+// space before it, held when the rule says "always" or when the element
+// starts right after another element ended, with no character data
+// between the two; the space after it is settled when it ends
+// (EndElement).
+func (e *Engine) spaceBefore(f *frame, r *profile.Rule, s *sink) {
+	if r.Space == profile.SpaceNone {
+		return
+	}
+	if r.Space == profile.SpaceAlways || e.after == s && e.afterGen == s.gen {
+		s.b.Space()
+	}
+	f.spaced, f.spaceAlways = s, r.Space == profile.SpaceAlways
 }
 
 // maxSpans bounds the spans opened in a block's text.
@@ -2186,6 +2215,8 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 	if s.restart && !spaceOnly(t) {
 		s.restart, s.pieceAt = false, start
 	}
+	// Character data: what comes next is not next to an element.
+	e.after, e.owe = nil, nil
 	s.b.Append(t, preserve)
 	s.end = max(s.end, end)
 	if !spaceOnly(t) {
@@ -2401,7 +2432,11 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 		ref = e.endRule(f, end)
 	}
 	if f.spaced != nil && f.spaced == e.active() {
-		f.spaced.b.Space()
+		if f.spaceAlways {
+			f.spaced.b.Space()
+		} else {
+			e.owe, e.oweGen = f.spaced, f.spaced.gen
+		}
 	}
 	if f.broken != nil && f.broken == e.active() {
 		e.flushOwed(f.broken)
@@ -2433,6 +2468,12 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 		p.lastChild, p.lastRef = el.Local, ref
 	}
 	e.frames = e.frames[:n-1]
+	// An element ended in the sink text now goes to (see after).
+	if s := e.active(); s != nil {
+		e.after, e.afterGen = s, s.gen
+	} else {
+		e.after = nil
+	}
 }
 
 // withValues reads the values of the rule's "with" attributes of the

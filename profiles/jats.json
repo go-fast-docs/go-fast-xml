@@ -334,6 +334,7 @@
     {"match": "etal", "as": "inline", "space": true},
     {"match": "collab", "as": "inline", "space": true},
     {"match": "collab-alternatives", "as": "inline", "space": true},
+    {"match": "collab/contrib-group", "as": "inline", "space": "always"},
     {"match": "article-title", "as": "inline", "space": true},
     {"match": "chapter-title", "as": "inline", "space": true},
     {"match": "part-title", "as": "inline", "space": true},

@@ -73,7 +73,7 @@
     {"match": "ADDRESS_NOT_STRUCT", "as": "inline", "note": "an address written as a sentence, its parts tagged: read as the sentence"},
     {"match": "ADDRESS_NOT_STRUCT/*", "as": "inline", "space": true},
     {"match": "ADDRESS_NOT_STRUCT/BLK_BTX", "as": "inline"},
-    {"match": "ADDRESS_NOT_STRUCT/COUNTRY", "as": "inline", "space": true, "value": {"attr": "VALUE"}},
+    {"match": "ADDRESS_NOT_STRUCT/COUNTRY", "as": "inline", "space": "always", "value": {"attr": "VALUE"}},
 
     {"match": "P", "as": "block", "kind": "paragraph"},
     {"match": "FT", "as": "inline", "attrs": {"ted.type": {"attr": "TYPE"}}},

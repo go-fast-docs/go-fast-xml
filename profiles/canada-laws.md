@@ -54,7 +54,8 @@ external DTD is not read (`input.external_reference`).
 | `FootnoteRef` | link to `@idref` |
 | `XRefInternal`, `XRefSection`, `DefinedTermEn`, `DefinedTermFr`, `DefinitionRef`, `DefinitionEnOnly`, `DefinitionFrOnly`, `FormBlank`, `InlineFont`, `Keep`, `MathML`, `math` | inline (both defined terms kept where they stand) |
 | `Language` | inline; `xml:lang` in `canada.lang` in a stored record |
-| `Leader`, `LeaderRightJustified`, `Fraction`, `Numerator`, `Denominator`, `Date` parts | inline, set off by a space |
+| `Leader`, `LeaderRightJustified` (a form's blank, the gap before a check box) | inline, a space on both sides, text included (`this<Leader/>day of` is `this day of`) |
+| `Fraction`, `Numerator`, `Denominator`, `Date` parts | inline, set off by a space from an element next to them |
 | `LineBreak` | a line break; `PageBreak` (empty, layout) nothing |
 
 **Attributes kept** on the first block of each provision, heading and

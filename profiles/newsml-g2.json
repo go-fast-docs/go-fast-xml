@@ -106,7 +106,7 @@
     {"match": "hedline/hl2", "as": "heading", "level": 2, "anchor": {"attr": "id"}},
     {"match": "hl2", "as": "heading", "level": 2, "anchor": {"attr": "id"}, "attrs": {"nitf.class": {"attr": "class"}}},
     {"match": "body.head/byline", "as": "block", "kind": "paragraph", "attrs": {"nitf.field": "byline"}},
-    {"match": "byline/byttl", "as": "inline", "space": true},
+    {"match": "byline/byttl", "as": "inline", "space": "always"},
     {"match": "body.head/dateline", "as": "block", "kind": "paragraph", "attrs": {"nitf.field": "dateline"}},
     {"match": "story.date", "as": "inline", "attrs": {"norm": {"attr": "norm"}}},
     {"match": "body.head/distributor", "as": "block", "kind": "paragraph", "attrs": {"nitf.field": "distributor"}},

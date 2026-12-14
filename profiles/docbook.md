@@ -54,7 +54,7 @@ the two disagree.
 | `link`, `ulink`, `olink`, `biblioref`, `footnoteref`, `firstterm@linkend`, `glossterm@linkend` | link spans |
 | `emphasis` (italic; `role="bold"`/`"strong"` bold), `firstterm`, `citetitle`, `foreignphrase`, `replaceable`, `superscript`, `subscript` | spans |
 | `literal`, `code`, `tag`, `filename`, `command`, `option`, `parameter`, `varname`, `function`, `userinput`, `computeroutput`, `prompt`, `systemitem`, `classname`, `type`, `envar` and the other programming inlines | code spans |
-| `guilabel`, `guimenu`, `keycap`, `menuchoice`, `acronym`, `phrase`, `quote`, ... | text with no style |
+| `guilabel`, `guimenu`, `keycap`, `menuchoice`, `acronym`, `phrase`, `quote`, ... | text with no style; `guibutton`, `guiicon`, `guilabel`, `guimenu`, `guimenuitem`, `guisubmenu`, `keycap`, `keysym` and `mousebutton` are set off by a space from an element next to them (the keys of a `keycombo` `Ctrl C`, the steps of a `menuchoice` `Fichier Ouvrir`) |
 
 ## Attrs keys
 

@@ -636,7 +636,7 @@ func TestJatsFixture(t *testing.T) {
 	want := `# body front
 heading1:A study of tests
 paragraph:1 #c1
-paragraph(1):University of Tests , UK #aff1
+paragraph(1):University of Tests, UK #aff1
 heading2:Abstract
 paragraph:We test.
 # body body
