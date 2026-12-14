@@ -103,17 +103,25 @@ type sink struct {
 	b    generic.Builder
 	// id names this use of the sink, for the blocks that follow its
 	// block (see follow).
-	id       uint64
-	opened   int // spans opened in the block's text, bounded
-	after    []gofastcore.Block
-	marker   string
-	start    int64
-	end      int64
-	pieces   int
-	pieceAt  int64
-	done     bool // an item has its text
-	fresh    bool // a line was just started (an item's marker written)
-	auto     bool // the marker is an ordered list's number, not from the file
+	id      uint64
+	opened  int // spans opened in the block's text, bounded
+	after   []gofastcore.Block
+	marker  string
+	start   int64
+	end     int64
+	pieces  int
+	pieceAt int64
+	done    bool // an item has its text
+	fresh   bool // a line was just started (an item's marker written)
+	auto    bool // the marker is an ordered list's number, not from the file
+	// owed: the number an ordered list generated for the item whose line
+	// was just started in this text (an item read as a line of a
+	// paragraph or a cell), with the space after it. It is written before
+	// the first text of the line (flushOwed), unless that is the item's
+	// own label: the file's label numbers the item, and the generated
+	// number gives way to it, as it does for an item with a block of its
+	// own (auto).
+	owed     string
 	verbatim bool // white space kept as written (code)
 	restart  bool // a part broke the block: the next text starts a block
 	// structure captures
@@ -130,7 +138,17 @@ func (s *sink) reset(kind sinkKind, start int64) {
 	s.b.Reset()
 	s.opened, s.after, s.marker = 0, nil, ""
 	s.structure, s.sb, s.levels, s.cut, s.href = false, s.sb[:0], s.levels[:0], false, ""
-	s.fresh, s.auto, s.verbatim = false, false, false
+	s.fresh, s.auto, s.verbatim, s.owed = false, false, false, ""
+}
+
+// flushOwed writes the generated number owed to the line just started in
+// s, before what is written next.
+func (e *Engine) flushOwed(s *sink) {
+	if s != nil && s.owed != "" {
+		m := s.owed
+		s.owed = ""
+		s.b.Append([]byte(m), false)
+	}
 }
 
 type blockRef struct {
@@ -265,9 +283,12 @@ type frame struct {
 	href    string
 	title   string
 	valAttr string
-	// spaced: the sink of an inline "space" rule, given a space when the
-	// element ends.
-	spaced *sink
+	// spaced: the sink of an inline "space" rule's element. When the
+	// element ends, a space is owed after it: written at once when the
+	// rule says "always" (spaceAlways), else when an element starts next
+	// (Engine.owe).
+	spaced      *sink
+	spaceAlways bool
 	// broken: the sink a block, list or item was read into as lines; a
 	// line break is owed after the element ends, written before the next
 	// text (none at the block's end: white space there is dropped).
@@ -361,9 +382,20 @@ type Engine struct {
 	stored *gofastcore.Part
 	usedBy bool // the first part was started by a part rule
 
-	frames  []frame
-	attrs   []xmlread.Attr // the element being started
-	cur     *sink
+	frames []frame
+	attrs  []xmlread.Attr // the element being started
+	// The inline "space" rule sets an element off from an element next
+	// to it, with no character data between the two. after is the sink an
+	// element last ended in, and owe the sink a "space" element last
+	// ended in, each with the sink's gen, while no character data has been
+	// written since: a "space" element that starts in after is given a
+	// space before it, and an element that starts in owe is given the
+	// space owed after the one before it.
+	after, owe       *sink
+	afterGen, oweGen uint64
+	cur              *sink
+	// paying: the table whose block the next add gives (addTable).
+	paying  *table
 	stray   *sink
 	strayAt int
 	marks   []mark
@@ -393,14 +425,21 @@ type Engine struct {
 	// already waited for the block they stand in.
 	NotesCut int
 	Controls int
+	// DatesKept lists the dates of "metadata" rules (created, modified)
+	// that are not dates that can be read, kept as written in
+	// Metadata.Extra: each element name and key once, in file order.
+	DatesKept []KeptDate
 
 	// Embedded documents ("document" rules): the documents and where each
-	// came from, in file order. DocsCut counts contents cut to
-	// MaxCellBytes, ChildrenCut those not handed over past MaxChildren,
-	// Plain those kept as a paragraph because they held no markup.
+	// came from, in file order. DocsCut counts contents handed over cut
+	// to MaxAttachmentBytes, DocTextCut the texts kept in the body as a
+	// paragraph cut to MaxCellBytes, ChildrenCut those not handed over
+	// past MaxChildren, Plain those kept as a paragraph because they held
+	// no markup.
 	Children                    []*gofastcore.Document
 	ChildLocs                   []ChildLoc
 	DocsCut, ChildrenCut, Plain int
+	DocTextCut                  int
 	// AttachmentsCut counts attachments (base64) not handed over: past
 	// MaxAttachmentBytes or MaxChildren; AttachmentsBad those whose text
 	// is not base64.
@@ -577,6 +616,14 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 	e.attrs = el.Attrs
 	e.frames = append(e.frames, frame{name: profile.QName{URI: e.p.ElementNamespace(el.URI), Local: el.Local}, qname: el.Name, start: el.Start})
 	f := e.top()
+	if e.owe != nil {
+		// An element starts right after a "space" element ended: the
+		// space owed between the two.
+		if s := e.active(); s == e.owe && s.gen == e.oweGen {
+			s.b.Space()
+		}
+		e.owe = nil
+	}
 	if kept := e.p.KeptAttrs(); len(kept) > 0 {
 		for _, a := range el.Attrs {
 			for _, q := range kept {
@@ -616,10 +663,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 			e.count(e.unmapped, el.Name)
 		} else if rule.As == profile.AsInline && s != nil {
 			e.withValues(f, rule)
-			if rule.Space {
-				s.b.Space()
-				f.spaced = s
-			}
+			e.spaceBefore(f, rule, s)
 			if rule.Value != nil {
 				e.inlineValue(r, rule, el)
 			}
@@ -696,12 +740,13 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 			if s.kind == skCapture {
 				s.b.Space()
 			} else {
+				e.flushOwed(s)
 				e.lineBreak(s, false)
 			}
 		}
 		return
 	}
-	if e.cur != nil && rule.Split && noteRule(rule) && (e.cur.kind == skBlock || e.cur.kind == skHeading || e.cur.kind == skItem) {
+	if e.cur != nil && rule.Split && noteRule(rule) && (e.cur.kind == skBlock || e.headingSink(e.cur) || e.cur.kind == skItem) {
 		// A footnote written in a block's text ("split") follows that
 		// block and does not cut it (core's rule 9).
 		id := e.cur.id
@@ -736,7 +781,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		e.startRule(f, el)
 		return
 	}
-	if rule.OutOfLine && e.cur != nil && (e.cur.kind == skBlock || e.cur.kind == skHeading || e.cur.kind == skItem || e.inLabel()) {
+	if rule.OutOfLine && e.cur != nil && (e.cur.kind == skBlock || e.headingSink(e.cur) || e.cur.kind == skItem || e.inLabel()) {
 		// An out-of-line note: a block of its own, which follows the
 		// block it stands in; the open block goes on after it.
 		id := e.cur.id // in a label, the label's: see labelAt
@@ -746,7 +791,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		return
 	}
 	if e.cur != nil && noteRule(rule) && rule.As != profile.AsLabel &&
-		(e.cur.kind == skCell || rule.As == profile.AsNote && (e.cur.kind == skBlock || e.cur.kind == skHeading)) {
+		(e.cur.kind == skCell || rule.As == profile.AsNote && (e.cur.kind == skBlock || e.headingSink(e.cur))) {
 		// A note in a cell follows the table, and a note rule's element
 		// in a paragraph or a heading follows that block (rule 8): a
 		// block of its own, not text of the block it stands in.
@@ -783,6 +828,22 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		e.flushStray()
 	}
 	e.startRule(f, el)
+}
+
+// headingSink reports whether s is the text of a heading: a heading
+// rule's, or the document's title, a "metadata" rule of field title whose
+// element's text is read as a value (and, with "also_heading", is a
+// heading too). A footnote or a note written in either is a block of its
+// own that follows the heading, not text of the title.
+func (e *Engine) headingSink(s *sink) bool {
+	if s.kind == skHeading {
+		return true
+	}
+	if s.kind != skCapture {
+		return false
+	}
+	f := e.sinkFrame(s)
+	return f != nil && f.capture == nil && f.rule != nil && f.rule.As == profile.AsMetadata && f.rule.Field == "title"
 }
 
 // inLabel reports whether the open sink is a label's.
@@ -1121,11 +1182,9 @@ func (e *Engine) startInline(f *frame, el *xmlread.Element) {
 		e.flushHeld()
 		s = e.newStray(el.Start)
 	}
+	e.flushOwed(s)
 	r := f.rule
-	if r.Space {
-		s.b.Space()
-		f.spaced = s
-	}
+	e.spaceBefore(f, r, s)
 	f.span, f.spanGen, f.textAt = s, s.gen, len(s.b.Text())
 	if r.Link != nil {
 		f.href, _ = e.resolve(f, r.Link, "", useLink)
@@ -1146,6 +1205,21 @@ func (e *Engine) startInline(f *frame, el *xmlread.Element) {
 		e.openSpan(f, s)
 	}
 	e.extras(f, r)
+}
+
+// spaceBefore starts an inline element with a "space" rule in s: the
+// space before it, held when the rule says "always" or when the element
+// starts right after another element ended, with no character data
+// between the two; the space after it is settled when it ends
+// (EndElement).
+func (e *Engine) spaceBefore(f *frame, r *profile.Rule, s *sink) {
+	if r.Space == profile.SpaceNone {
+		return
+	}
+	if r.Space == profile.SpaceAlways || e.after == s && e.afterGen == s.gen {
+		s.b.Space()
+	}
+	f.spaced, f.spaceAlways = s, r.Space == profile.SpaceAlways
 }
 
 // maxSpans bounds the spans opened in a block's text.
@@ -1240,8 +1314,12 @@ func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
 		}
 		return false
 	default: // skBlock, skCell
-		if r.As == profile.AsLabel && (s.kind == skCell || e.labelInline(s)) {
+		if r.As == profile.AsLabel && (s.kind == skCell || s.owed != "" || e.labelInline(s)) {
 			f.role = roleInline
+			// The item's own label, first on its line: it is the item's
+			// marker, and the number generated for the item is not
+			// written beside it.
+			s.owed = ""
 			if !s.fresh {
 				s.b.Space()
 			}
@@ -1266,23 +1344,25 @@ func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
 		case profile.AsItem:
 			f.role = roleInline
 			f.broken = s
+			e.flushOwed(s)
 			e.lineBreak(s, true)
 			if p := e.parent(); p != nil {
-				m := ""
 				if r.Marker != nil {
-					m, _ = e.value(r.Marker)
+					if m, _ := e.value(r.Marker); m != "" {
+						s.b.Append([]byte(m+" "), false)
+					}
 				} else if p.ordered {
+					// Written before the line's first text, unless that
+					// is the item's own label (owed).
 					p.counter++
-					m = strconv.Itoa(p.counter) + "."
-				}
-				if m != "" {
-					s.b.Append([]byte(m+" "), false)
+					s.owed = strconv.Itoa(p.counter) + ". "
 				}
 			}
 			s.fresh = true
 			return true
 		case profile.AsCell:
 			f.role = roleInline
+			e.flushOwed(s)
 			if !s.b.Empty() {
 				s.b.Append([]byte("\t"), true)
 			}
@@ -1808,7 +1888,12 @@ func (e *Engine) endPart() {
 // therefore given its element's reasons when it is made (attrNotes,
 // endInline), and those of the block's frame are added here.
 func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
-	if e.out.Stopped {
+	// paid: the table whose block this is (addTable), which has taken
+	// the cost of its rows from the budget already and is given with
+	// the rows read even where reading has stopped.
+	paid := e.paying
+	e.paying = nil
+	if e.out.Stopped && paid == nil {
 		return blockRef{}
 	}
 	var marked uint64 // the label this block takes, whose notes follow it
@@ -1911,7 +1996,11 @@ func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 	if b.Image != nil {
 		cost += len(b.Image.Href) // a link target, as a span's
 	}
-	if !e.out.Budget.Take(cost) {
+	if paid != nil {
+		if !e.payTable(paid, &b, cost) {
+			return blockRef{}
+		}
+	} else if !e.out.Budget.Take(cost) {
 		e.out.Stopped = true
 		return blockRef{}
 	}
@@ -2099,18 +2188,26 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 	if el := r.Top(); el != nil {
 		preserve = preserve || el.Preserve
 	}
+	if s.owed != "" {
+		if spaceOnly(t) && !preserve {
+			// White space after the number is one with the space the
+			// number ends with.
+			return
+		}
+		e.flushOwed(s)
+	}
 	if e.doc != nil && s == e.doc.sink {
-		// A document rule's text: handed over, and gathered as its
-		// fallback paragraph, both cut at MaxCellBytes.
+		// A document rule's text: handed over (up to MaxAttachmentBytes),
+		// and gathered as its fallback paragraph, cut at MaxCellBytes.
 		e.docText(t)
 		if s.cut {
 			return
 		}
 		if s.b.Len()+len(t) > generic.MaxCellBytes {
 			t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-			// An attachment is handed over up to its own bound; only
-			// its fallback text is cut here.
-			s.cut, e.doc.cut = true, e.doc.cut || !e.doc.base64
+			// What is handed over has its own bound; only the fallback
+			// text is cut here.
+			s.cut = true
 		}
 	}
 	if s.cut {
@@ -2129,6 +2226,8 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 	if s.restart && !spaceOnly(t) {
 		s.restart, s.pieceAt = false, start
 	}
+	// Character data: what comes next is not next to an element.
+	e.after, e.owe = nil, nil
 	s.b.Append(t, preserve)
 	s.end = max(s.end, end)
 	if !spaceOnly(t) {
@@ -2201,6 +2300,7 @@ func (e *Engine) givePiece(s *sink, at int64) bool {
 // is then read into as before.
 func (e *Engine) breakOpen(at int64) bool {
 	s := e.cur
+	e.flushOwed(s)
 	if s.structure {
 		return false
 	}
@@ -2343,9 +2443,14 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 		ref = e.endRule(f, end)
 	}
 	if f.spaced != nil && f.spaced == e.active() {
-		f.spaced.b.Space()
+		if f.spaceAlways {
+			f.spaced.b.Space()
+		} else {
+			e.owe, e.oweGen = f.spaced, f.spaced.gen
+		}
 	}
 	if f.broken != nil && f.broken == e.active() {
+		e.flushOwed(f.broken)
 		e.lineBreak(f.broken, true)
 	}
 	if f.held != nil {
@@ -2374,6 +2479,12 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 		p.lastChild, p.lastRef = el.Local, ref
 	}
 	e.frames = e.frames[:n-1]
+	// An element ended in the sink text now goes to (see after).
+	if s := e.active(); s != nil {
+		e.after, e.afterGen = s, s.gen
+	} else {
+		e.after = nil
+	}
 }
 
 // withValues reads the values of the rule's "with" attributes of the
@@ -2769,8 +2880,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 	case profile.AsRow:
 		e.endRest(f)
 		if t := f.owner; t != nil {
-			e.endRestTable(f, t)
-			t.endRow()
+			e.endRowOf(f, t)
 			t.rowDone(f.start, end, f.anchor)
 		}
 	case profile.AsTable:
@@ -2780,8 +2890,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if r.OneRow {
 			e.endRest(f)
 			if t := f.owner; t != nil {
-				e.endRestTable(f, t)
-				t.endRow()
+				e.endRowOf(f, t)
 				t.rowDone(f.start, end, "")
 			}
 		}
@@ -2790,7 +2899,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 			e.tableInNote(f, t, end)
 		} else if t != nil {
 			if b, ok := t.block(e, f.start, end); ok {
-				f.ref = e.add(b, f, true)
+				f.ref = e.addTable(t, b, f, true)
 				e.placed(t.id, f.ref)
 				if r.Pairs != "" {
 					f.secFirst = f.ref // where its children are linked
@@ -2798,7 +2907,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 			}
 			if t.rest != nil {
 				if b, ok := e.restBlock(t.rest); ok {
-					e.add(b, f, false)
+					e.addTable(t.rest, b, f, false)
 				}
 			}
 		}
@@ -2806,7 +2915,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if t := f.table; t != nil {
 			e.flushStray()
 			if b, ok := t.block(e, f.start, end); ok {
-				e.placed(t.id, e.add(b, f, false))
+				e.placed(t.id, e.addTable(t, b, f, false))
 			}
 		}
 	case profile.AsImage:
@@ -2816,13 +2925,15 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		}
 	case profile.AsMetadata:
 		v := f.val
+		var id uint64
 		if f.sink != nil {
 			s := e.closeSink(f)
-			v = s.b.String()
+			v, id = s.b.String(), s.id
 			e.keepAfter(s, f)
 			e.putSink(s)
 		}
-		e.metadata(f, v, end)
+		// A note written in the title follows the title's heading.
+		e.placed(id, e.metadata(f, v, end))
 	case profile.AsStored:
 		s := e.closeSink(f)
 		if text := s.b.String(); text != "" {
@@ -2871,6 +2982,7 @@ func (e *Engine) keepAfter(s *sink, f *frame) {
 
 func (e *Engine) closeSink(f *frame) *sink {
 	s := f.sink
+	e.flushOwed(s)
 	e.cur = f.prevCur
 	f.sink = nil
 	return s
@@ -2972,8 +3084,9 @@ func (e *Engine) flushLabel() {
 		Loc: gofastcore.Location{Offset: l.start, Length: max(l.end-l.start, 0)}}, f, false))
 }
 
-// metadata sets a metadata field.
-func (e *Engine) metadata(f *frame, v string, end int64) {
+// metadata sets a metadata field. It returns the heading a title rule
+// with "also_heading" made, if any.
+func (e *Engine) metadata(f *frame, v string, end int64) (heading blockRef) {
 	r := f.rule
 	if v == "" {
 		return
@@ -2990,7 +3103,7 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 			e.setExtra("title", v, r.Join)
 		}
 		if r.AlsoHeading > 0 {
-			e.add(gofastcore.Block{Kind: gofastcore.KindHeading, Level: uint8(r.AlsoHeading), Text: v,
+			heading = e.add(gofastcore.Block{Kind: gofastcore.KindHeading, Level: uint8(r.AlsoHeading), Text: v,
 				Loc: gofastcore.Location{Offset: f.start, Length: max(end-f.start, 0)}}, f, true)
 		}
 	case "author":
@@ -3026,6 +3139,9 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 			m.Modified = t
 		default:
 			e.setExtra(r.Field, v, r.Join)
+			if !ok {
+				e.keptDate(f.qname, r.Field)
+			}
 		}
 	case "description":
 		e.setExtra("description", v, r.Join)
@@ -3039,10 +3155,36 @@ func (e *Engine) metadata(f *frame, v string, end int64) {
 	case "extra":
 		e.setExtra(r.Key, v, r.Join)
 	}
+	return heading
 }
 
+// KeptDate is a date a "metadata" rule of field created or modified read
+// that is not a date that can be read: Element is the name of its element
+// as the file writes it, and Key its key in Metadata.Extra, where it is
+// kept as written.
+type KeptDate struct {
+	Element, Key string
+}
+
+// MaxDatesKept bounds the dates listed in Engine.DatesKept: an element
+// name and a key are listed once, and a profile's rules name few.
+const MaxDatesKept = 64
+
+// keptDate records that the date of the element named name was kept as
+// written in Metadata.Extra under key.
+func (e *Engine) keptDate(name, key string) {
+	d := KeptDate{Element: generic.CleanName(generic.CutString(name, generic.MaxNameBytes), &e.scratch), Key: key}
+	if len(e.DatesKept) < MaxDatesKept && !slices.Contains(e.DatesKept, d) {
+		e.DatesKept = append(e.DatesKept, d)
+	}
+}
+
+// parseDate reads a date as the formats the profiles read write it. A
+// date with no time is the start of its day (00:00:00), in the zone it
+// names (the xsd:date 2025-01-14+01:00 is 2025-01-14T00:00:00+01:00,
+// 2025-01-14Z is 2025-01-14T00:00:00Z), in UTC when it names none.
 func parseDate(s string) (time.Time, bool) {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02", "2006-01-02Z07:00"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}

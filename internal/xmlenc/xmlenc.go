@@ -4,9 +4,10 @@
 // The decision follows the XML 1.0 specification (section 4.3.3 and
 // appendix F): a byte order mark, then the first bytes of the XML
 // declaration where they show UTF-16 without a mark, then the encoding
-// the declaration names, then UTF-8. A document that declares no encoding
-// and is not UTF-8 is read in the encoding recognised from its bytes where
-// one is certain (go-fast-html's detection), and refused otherwise.
+// the declaration names, then UTF-8. A document that declares no encoding,
+// or one that is not decoded here, and is not UTF-8 is read in the
+// encoding recognised from its bytes where one is certain (go-fast-html's
+// detection), and refused otherwise.
 package xmlenc
 
 import (
@@ -47,6 +48,13 @@ type Result struct {
 	// Given reports that the encoding was given from outside the input
 	// (SniffAs), with no byte order mark.
 	Given bool
+	// Unsupported is Declared when it names no encoding decoded here,
+	// unless the encoding was given from outside (Given). Such a label
+	// decides nothing. After a byte order mark, or in UTF-16 shown by the
+	// first bytes, the input is read as those say; else as a document
+	// that declares no encoding is, as UTF-8 when its bytes are valid
+	// UTF-8, else in the encoding recognised from them (Detected).
+	Unsupported string
 }
 
 // Contradicted reports that the XML declaration names an encoding the
@@ -90,17 +98,17 @@ func Sniff(sample []byte) (Result, error) {
 	case bytes.HasPrefix(sample, []byte{0xEF, 0xBB, 0xBF}):
 		r := Result{UTF8: true, Skip: 3}
 		r.Declared = declared(sample[3:])
-		return r, nil
+		return r.unknownLabel(), nil
 	case bytes.HasPrefix(sample, []byte{0x00, 0x00, 0xFE, 0xFF}), bytes.HasPrefix(sample, []byte{0xFF, 0xFE, 0x00, 0x00}):
 		return Result{}, fmt.Errorf("UTF-32 (byte order mark): %w", ErrUnsupported)
 	case bytes.HasPrefix(sample, []byte{0xFE, 0xFF}):
-		return Result{Enc: charset.UTF16BE, Skip: 2, Declared: declared16(sample[2:], true)}, nil
+		return Result{Enc: charset.UTF16BE, Skip: 2, Declared: declared16(sample[2:], true)}.unknownLabel(), nil
 	case bytes.HasPrefix(sample, []byte{0xFF, 0xFE}):
-		return Result{Enc: charset.UTF16LE, Skip: 2, Declared: declared16(sample[2:], false)}, nil
+		return Result{Enc: charset.UTF16LE, Skip: 2, Declared: declared16(sample[2:], false)}.unknownLabel(), nil
 	case bytes.HasPrefix(sample, []byte{0x00, 0x3C, 0x00, 0x3F}):
-		return Result{Enc: charset.UTF16BE, Declared: declared16(sample, true)}, nil
+		return Result{Enc: charset.UTF16BE, Declared: declared16(sample, true)}.unknownLabel(), nil
 	case bytes.HasPrefix(sample, []byte{0x3C, 0x00, 0x3F, 0x00}):
-		return Result{Enc: charset.UTF16LE, Declared: declared16(sample, false)}, nil
+		return Result{Enc: charset.UTF16LE, Declared: declared16(sample, false)}.unknownLabel(), nil
 	case bytes.HasPrefix(sample, []byte{0x00, 0x00, 0x00, 0x3C}), bytes.HasPrefix(sample, []byte{0x3C, 0x00, 0x00, 0x00}):
 		return Result{}, fmt.Errorf("UTF-32: %w", ErrUnsupported)
 	case bytes.HasPrefix(sample, []byte{0x4C, 0x6F, 0xA7, 0x94}):
@@ -108,21 +116,24 @@ func Sniff(sample []byte) (Result, error) {
 	}
 	label := declared(sample)
 	r := Result{Declared: label}
-	switch label {
-	case "":
-	case "utf-8", "utf8", "utf-16", "utf-16le", "utf-16be", "unicode", "iso-10646-ucs-2", "ucs-2":
+	switch {
+	case label == "":
+	case unicodeLabel(label):
 		// UTF-16 named in a declaration that reads as ASCII is not
 		// UTF-16: the bytes are what decide.
 		r.UTF8 = true
 		return r, nil
 	default:
 		enc, ok := charset.Lookup(label)
-		if !ok {
-			return r, fmt.Errorf("the document declares the encoding %q: %w", label, ErrUnsupported)
+		if ok {
+			r.Enc = enc
+			r.UTF8 = enc == charset.UTF8
+			return r, nil
 		}
-		r.Enc = enc
-		r.UTF8 = enc == charset.UTF8
-		return r, nil
+		// A label that names no encoding decoded here says nothing: the
+		// encoding is decided as for a document that declares none, and
+		// the label is reported (Unsupported).
+		r.Unsupported = label
 	}
 	// Nothing declared: UTF-8, unless the bytes say otherwise.
 	if utf8.Valid(trimPartial(sample)) {
@@ -131,6 +142,9 @@ func Sniff(sample []byte) (Result, error) {
 	}
 	got := charset.SniffText(sample, "")
 	if got.Unknown {
+		if r.Unsupported != "" {
+			return r, fmt.Errorf("the document declares the encoding %q, which is not decoded, is not UTF-8, and its encoding could not be recognised: %w", label, ErrUnsupported)
+		}
 		return r, fmt.Errorf("the document declares no encoding, is not UTF-8, and its encoding could not be recognised: %w", ErrUnsupported)
 	}
 	if got.Enc == charset.UTF8 {
@@ -139,6 +153,28 @@ func Sniff(sample []byte) (Result, error) {
 	}
 	r.Enc, r.Skip, r.Detected = got.Enc, got.BOM, true
 	return r, nil
+}
+
+// unicodeLabel reports whether label is one of the names of UTF-8 and
+// UTF-16 a declaration may give.
+func unicodeLabel(label string) bool {
+	switch label {
+	case "utf-8", "utf8", "utf-16", "utf-16le", "utf-16be", "unicode", "iso-10646-ucs-2", "ucs-2":
+		return true
+	}
+	return false
+}
+
+// unknownLabel sets Unsupported when the declaration names no encoding
+// decoded here, for input whose byte order mark or first bytes decided
+// the encoding: the label is unknown either way, and is reported.
+func (r Result) unknownLabel() Result {
+	if r.Declared != "" && !unicodeLabel(r.Declared) {
+		if _, ok := charset.Lookup(r.Declared); !ok {
+			r.Unsupported = r.Declared
+		}
+	}
+	return r
 }
 
 // SniffAs is Sniff with the encoding given from outside the input: enc

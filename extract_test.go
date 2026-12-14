@@ -233,7 +233,7 @@ func TestEncodings(t *testing.T) {
 	if got := doc.Parts[0].Blocks[0].Text; got != "a\uFFFDb" || warned(doc, gofastcore.WarnTextUnmappedGlyphs) == "" {
 		t.Errorf("invalid utf-8 %q", got)
 	}
-	_, err := ExtractBytes(context.Background(), []byte(`<?xml version="1.0" encoding="ISO-2022-KR"?><a/>`), nil)
+	_, err := ExtractBytes(context.Background(), []byte("<?xml version=\"1.0\" encoding=\"ISO-2022-KR\"?><a>\xE9</a>"), nil)
 	if !errors.Is(err, gofastcore.ErrUnsupported) {
 		t.Errorf("unsupported: %v", err)
 	}

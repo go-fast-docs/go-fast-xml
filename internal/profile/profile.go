@@ -168,6 +168,24 @@ type Display struct {
 	Reason gofastcore.Display
 }
 
+// SpaceMode is what an inline rule's "space" says.
+type SpaceMode uint8
+
+const (
+	// SpaceNone: the element's text is written as the file has it.
+	SpaceNone SpaceMode = iota
+	// SpaceElement ("space": true): the element is set off from an
+	// element next to it. A space is held before it when it starts right
+	// after another element's end tag, and after it when another element
+	// starts right after its end tag, with no character data between the
+	// two in the text being built. Text next to it stays as written: the
+	// file's own white space, or none ("<year>1862</year>." is "1862.").
+	SpaceElement
+	// SpaceAlways ("space": "always"): a space is held before and after
+	// the element whatever is next to it, text included.
+	SpaceAlways
+)
+
 // Rule is a compiled rule.
 type Rule struct {
 	Index    int
@@ -193,9 +211,11 @@ type Rule struct {
 	// block ("split"), as a table or image does.
 	Split bool
 	// Space: the element's text is set off by white space ("space",
-	// inline): a space is held before and after it, where the source has
-	// none, as between the fields of a name or a citation.
-	Space bool
+	// inline), where the source has none: from an element next to it
+	// (SpaceElement, "space": true), as between the fields of a name or a
+	// citation, or from whatever is next to it (SpaceAlways, "space":
+	// "always").
+	Space SpaceMode
 
 	Level   Level
 	Ordered *Test
@@ -844,8 +864,17 @@ func compileRule(raw json.RawMessage, i int, f *fileJSON, builtin bool) (*Rule, 
 		return nil, err
 	}
 	if v, ok := m["space"]; ok {
-		if err := json.Unmarshal(v, &r.Space); err != nil {
-			return nil, fmt.Errorf("%s: \"space\" must be true or false", where)
+		var on bool
+		var mode string
+		switch {
+		case json.Unmarshal(v, &on) == nil:
+			if on {
+				r.Space = SpaceElement
+			}
+		case json.Unmarshal(v, &mode) == nil && mode == "always":
+			r.Space = SpaceAlways
+		default:
+			return nil, fmt.Errorf("%s: \"space\" must be true, false or \"always\"", where)
 		}
 	}
 	if r.As == AsMetadata {

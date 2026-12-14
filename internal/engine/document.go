@@ -48,6 +48,7 @@ type docCap struct {
 	from  int64 // the end of its start tag
 	raw   bool  // XHTML read from the file's bytes at the end
 	buf   []byte
+	bound int  // the most bytes of buf: MaxAttachmentBytes
 	open  bool // a descendant's start tag awaits its '>'
 	elems bool // it has descendant elements
 	cut   bool
@@ -122,7 +123,7 @@ func (e *Engine) startDocument(f *frame, el *xmlread.Element) {
 	e.common(f, el)
 	e.openSink(f, skBlock, el.Start)
 	f.isDoc = true
-	e.doc = &docCap{media: media, sink: f.sink, from: el.End,
+	e.doc = &docCap{media: media, sink: f.sink, from: el.End, bound: MaxAttachmentBytes,
 		raw: media == profile.MediaXHTML && e.opts.Raw != nil && !f.rule.Base64, base64: f.rule.Base64}
 	if q := f.rule.NameAttr; q != nil {
 		if v, ok := e.Attr(0, *q); ok {
@@ -131,9 +132,14 @@ func (e *Engine) startDocument(f *frame, el *xmlread.Element) {
 	}
 }
 
-// MaxAttachmentBytes bounds the base64 text of one attachment (an
-// "encoding": "base64" document rule) that is decoded and handed over:
-// 64 MiB, 48 MiB decoded. A longer one is not handed over.
+// MaxAttachmentBytes bounds what one "document" rule's element hands
+// over. The base64 text of one attachment (an "encoding": "base64"
+// document rule) that is decoded and handed over: 64 MiB, 48 MiB decoded;
+// a longer one is not handed over. The content of one embedded HTML or
+// XHTML document: 64 MiB; a longer one is handed over cut there
+// (DocsCut). The fallback text of either, the paragraph the body keeps
+// when the content is not handed over, is bounded by MaxCellBytes
+// (DocTextCut).
 const MaxAttachmentBytes = 64 << 20
 
 // put appends b to what is handed over, up to the bound.
@@ -141,9 +147,8 @@ func (d *docCap) put(b []byte) {
 	if d.cut {
 		return
 	}
-	bound := generic.MaxCellBytes
+	bound := d.bound
 	if d.base64 {
-		bound = MaxAttachmentBytes
 		// White space between the lines of base64 is not kept.
 		b = bytes.Map(func(r rune) rune {
 			if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
@@ -251,7 +256,7 @@ func (d *docCap) sinkText(t []byte) {
 	}
 	if s.b.Len()+len(t) > generic.MaxCellBytes {
 		t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-		s.cut, d.cut = true, true
+		s.cut = true
 	}
 	s.b.Append(t, false)
 }
@@ -346,8 +351,8 @@ func (e *Engine) endDocument(f *frame, cstart, end int64) blockRef {
 	d.buf = nil
 	if d.raw {
 		n := cstart - d.from
-		if n > generic.MaxCellBytes {
-			n, d.cut = generic.MaxCellBytes, true
+		if n > int64(d.bound) {
+			n, d.cut = int64(d.bound), true
 		}
 		if n > 0 {
 			data = e.opts.Raw(d.from, d.from+n)
@@ -363,11 +368,11 @@ func (e *Engine) endDocument(f *frame, cstart, end int64) blockRef {
 			}
 		}
 	}
-	if d.cut {
-		e.DocsCut++
-	}
 	paragraph := func(media string) blockRef {
 		// The text stays in the body: so do its comments, as notes.
+		if s.cut {
+			e.DocTextCut++
+		}
 		s.after = append(s.after, d.notes...)
 		ref := e.finishSink(s, f, gofastcore.KindParagraph, gofastcore.OriginNative, end)
 		if media != "" {
@@ -398,6 +403,9 @@ func (e *Engine) endDocument(f *frame, cstart, end int64) blockRef {
 		}
 	}
 	loc.name = e.childName(f, loc.Anchor)
+	if d.cut {
+		e.DocsCut++
+	}
 	child, ok := e.opts.Child(loc.name, d.media+"; charset=utf-8", data, false)
 	idx := len(e.Children)
 	e.Children = append(e.Children, child)

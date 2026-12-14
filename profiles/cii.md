@@ -66,21 +66,23 @@ each is a table of one row (`one_row`), not one table for all.
 
 ## Corpus (dev, 223 files)
 
-123 CII files read with `cii`; 82 UBL with `ubl`; 17 generic (16 ZUGFeRD
-1.0, 1 `CBFBUY` invoice). One file declares `encoding="utf-8-w/o-bom"` and
-is `ErrUnsupported` (the README's rule for unknown encoding labels).
+124 CII files read with `cii`; 82 UBL with `ubl`; 17 generic (16 ZUGFeRD
+1.0, 1 `CBFBUY` invoice). One of the CII files declares
+`encoding="utf-8-w/o-bom"`, a label that names no encoding: it is read as
+UTF-8, which its bytes are, with `xml.charset_unsupported` (the README's
+rule for unknown encoding labels).
 
 Measured by `TestInvoiceCorpus` and `TestInvoiceOracles` at this commit:
 
 | | dev (223) | held-out (91) |
 |---|---|---|
-| read with `cii` / `ubl` / generic | 123 / 82 / 17 | 56 / 28 / 7 |
-| errors | 1 (`ErrUnsupported`, the encoding label) | 0 |
+| read with `cii` / `ubl` / generic | 124 / 82 / 17 | 56 / 28 / 7 |
+| errors | 0 | 0 |
 | `Validate` failures, panics | 0 | 0 |
-| blocks (all files) | table 2700, paragraph 1784, note attribute 546, stored `markup_comment` 892 | table 1208, paragraph 748, note attribute 222, stored 356 |
-| warnings (documents with) | `xml.unmapped_elements` 2 | `xml.unmapped_elements` 1, `xml.unmapped_attributes` 1 |
+| blocks (all files) | table 2712, paragraph 1784, note attribute 546, stored `markup_comment` 892 | table 1208, paragraph 748, note attribute 222, stored 356 |
+| warnings (documents with) | `xml.unmapped_elements` 2, `input.repaired` 1, `xml.charset_unsupported` 1 (both the file with the unknown label) | `xml.unmapped_elements` 1, `xml.unmapped_attributes` 1 |
 | attachments handed over (cii and ubl) | 29 | not counted |
-| names checked by the oracle (cii and ubl) | 8363 | not run |
+| names checked by the oracle (cii and ubl) | 8391 | not run |
 
 Under `cii` and `ubl` on dev, the only paragraphs of the body are the
 notes (`IncludedNote/Content` 240, `cbc:Note` 79) and the two generic
@@ -109,7 +111,7 @@ go to `Metadata` (`ExchangedDocument/ID`, `TypeCode`, `Name`,
 names and values with its line ids: each name is checked to be the end of
 the path of local names of the element its row cites (an `/@` name: an
 attribute of that element whose value is the row's value), each line id
-the text of a cell of the line row holding that element (8363 names on
+the text of a cell of the line row holding that element (8391 names on
 dev); attribute values written into cells (`with`) are matched after
 their element's text. (b) every block's text is in the source at its
 offsets, every row's `RowLocs` lie in its table and in file order (an

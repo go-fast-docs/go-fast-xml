@@ -206,7 +206,7 @@
     {"match": "textentity", "as": "inline", "style": "code"},
     {"match": "numcharref", "as": "inline", "style": "code"},
     {"match": "parameterentity", "as": "inline", "style": "code"},
-    {"match": "uicontrol", "as": "inline", "style": "bold"},
+    {"match": "uicontrol", "as": "inline", "style": "bold", "space": true},
     {"match": "wintitle", "as": "inline"},
     {"match": "menucascade", "as": "inline"},
     {"match": "shortcut", "as": "inline"},

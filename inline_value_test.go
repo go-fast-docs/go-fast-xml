@@ -33,8 +33,8 @@ func TestInlineValue(t *testing.T) {
 	prof := head("iv", `{"root": "TEI"}`) + `"rules": [
 		{"match": "p", "as": "block", "kind": "paragraph"},
 		{"match": "head", "as": "heading", "level": 1},
-		{"match": "p/pb", "as": "inline", "value": {"attr": "n"}, "space": true},
-		{"match": "head/pb", "as": "inline", "value": {"attr": "n"}, "space": true},
+		{"match": "p/pb", "as": "inline", "value": {"attr": "n"}, "space": "always"},
+		{"match": "head/pb", "as": "inline", "value": {"attr": "n"}, "space": "always"},
 		{"match": "hi", "as": "inline", "style": "italic"}]}`
 	src := `<TEI><head>Book<pb n="iv"/></head><p>The end<pb n="13"/>of the <hi>page</hi> and<pb/>more.</p></TEI>`
 	doc := extractNoCite(t, prof, src, &gofastcore.Options{Spans: true})

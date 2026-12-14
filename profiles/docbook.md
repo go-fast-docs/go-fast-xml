@@ -45,7 +45,7 @@ the two disagree.
 | `table`, `informaltable` | table: CALS (`tgroup`, `colspec`, `spanspec`, `morerows`) or HTML (`tr`, `td`, `th`, `thead`); `title`/`caption` a caption |
 | `mediaobject/imageobject/imagedata` | image, id = `fileref`; `textobject` and `alt` a paragraph (`db.field`) after it |
 | `equation` | `mathphrase` and MathML a `formula` (plain) |
-| `footnote` | footnote; inside a `para` it follows the paragraph, which it does not cut (core's rule 9) |
+| `footnote` | footnote; inside a `para` it follows the paragraph, which it does not cut (core's rule 9); inside a `title`, the document's too, it follows the heading and is not text of the title or of `Metadata.Title` |
 | `biblioentry`, `bibliomixed` | footnote, anchor = id, the entry's fields set off by spaces |
 | `indexterm` | **stored**: a block in the stored part, `stored=custom_xml`, text `primary secondary ...`; not body text |
 | `remark`, `annotation` | `note`, type `comment`; inside a paragraph, a note after it. An image in an `annotation` follows the note, whose text stays one block |
@@ -54,7 +54,7 @@ the two disagree.
 | `link`, `ulink`, `olink`, `biblioref`, `footnoteref`, `firstterm@linkend`, `glossterm@linkend` | link spans |
 | `emphasis` (italic; `role="bold"`/`"strong"` bold), `firstterm`, `citetitle`, `foreignphrase`, `replaceable`, `superscript`, `subscript` | spans |
 | `literal`, `code`, `tag`, `filename`, `command`, `option`, `parameter`, `varname`, `function`, `userinput`, `computeroutput`, `prompt`, `systemitem`, `classname`, `type`, `envar` and the other programming inlines | code spans |
-| `guilabel`, `guimenu`, `keycap`, `menuchoice`, `acronym`, `phrase`, `quote`, ... | text with no style |
+| `guilabel`, `guimenu`, `keycap`, `menuchoice`, `acronym`, `phrase`, `quote`, ... | text with no style; `guibutton`, `guiicon`, `guilabel`, `guimenu`, `guimenuitem`, `guisubmenu`, `keycap`, `keysym` and `mousebutton` are set off by a space from an element next to them (the keys of a `keycombo` `Ctrl C`, the steps of a `menuchoice` `Fichier Ouvrir`) |
 
 ## Attrs keys
 

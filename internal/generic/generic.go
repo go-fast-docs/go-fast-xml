@@ -42,8 +42,8 @@ const (
 	// MaxValueBytes bounds the text of an attribute's note and an anchor.
 	MaxValueBytes = 1 << 20
 	// MaxCellBytes bounds a text that is not a block of its own: a table
-	// cell, a value, a label, an embedded document's content and its
-	// fallback text. A longer one is cut there (limit.exceeded). A block
+	// cell, a value, a label, and an embedded document's fallback text
+	// (its content handed over has the engine's MaxAttachmentBytes). A longer one is cut there (limit.exceeded). A block
 	// is never cut: it is bounded only by the text budget.
 	MaxCellBytes = 1 << 20
 	// MaxPendingBlocks bounds the notes (attribute notes, comments) that
@@ -82,6 +82,12 @@ type Out struct {
 	// NotesCut counts the notes left out because MaxPendingBlocks notes
 	// already waited for the block they stand in.
 	NotesCut int
+	// TableCuts has the first MaxTableCuts tables reading stopped in,
+	// each given with the rows read whole before that. TablesCut counts
+	// those known to have lost a row (TableCut.Dropped), TablesOpen the
+	// others.
+	TablesCut, TablesOpen int
+	TableCuts             []TableCut
 	// Hint is the room for blocks the part is given when its first block
 	// is added (see BlocksHint); zero lets the part grow from nothing.
 	Hint int
@@ -123,6 +129,32 @@ func (o *Out) charge(b *gofastcore.Block) bool {
 		return false
 	}
 	return true
+}
+
+// MaxTableCuts bounds the tables TableCut keeps the rows of.
+const MaxTableCuts = 8
+
+// TableCut is a table reading stopped in. Dropped: a row of the file was
+// left out of it, the row being read where reading stopped or rows the
+// budget could not take. Else all that is known is that reading stopped
+// before the table's element ended: every row read is there, and the
+// file may have more.
+type TableCut struct {
+	Table   *gofastcore.Table
+	Dropped bool
+}
+
+// TableCut records a table that reading stopped in, given with its
+// first rows whole: limit.exceeded says up to which row.
+func (o *Out) TableCut(t *gofastcore.Table, dropped bool) {
+	if dropped {
+		o.TablesCut++
+	} else {
+		o.TablesOpen++
+	}
+	if len(o.TableCuts) < MaxTableCuts {
+		o.TableCuts = append(o.TableCuts, TableCut{t, dropped})
+	}
 }
 
 // Spent reports whether reading is to stop: the budget is spent, or

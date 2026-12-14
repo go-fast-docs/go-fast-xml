@@ -29,12 +29,12 @@ for each `TEI` in turn. `text` and `group` are transparent.
 | `sp` | its blocks marked `tei.who`; `speaker` is the `Marker` of the speech's first block |
 | `stage` | paragraph, `tei.field=stage`, `tei.type` |
 | `castList`, `castGroup`, `castItem` | lists and items |
-| `note` | footnote, `Marker` from `@n`, `tei.type`, `tei.place`; inside a `p` or `l` it follows the block, which it does not cut (core's rule 9) |
-| `pb`, `cb`, `milestone` | between blocks: a `note` of type `attribute` whose text is `@n` (`Attrs["attribute"]=n`, `tei.milestone=pb`); inside a `p`, `l`, `ab`, `head`, `stage`, `note`, `item` or `quote`: `@n` written in place in the block's text, set off by spaces (`The 13 teh the end`), and stored `element_data` notes after the block at the pb's offset: the label (`name=tei.milestone`, text `pb`) and `facs` and `ed` when given. A `milestone` inside a `p` or `stage` is read the same way (Folger's line numbers) |
+| `note` | footnote, `Marker` from `@n`, `tei.type`, `tei.place`; inside a `p` or `l` it follows the block, which it does not cut (core's rule 9); inside a `head` it follows the heading, and inside `titleStmt/title` it is a footnote where it stands, not text of `Metadata.Title` |
+| `pb`, `cb`, `milestone` | between blocks: a `note` of type `attribute` whose text is `@n` (`Attrs["attribute"]=n`, `tei.milestone=pb`); inside a `p`, `l`, `ab`, `head`, `stage`, `note`, `item` or `quote`: `@n` written in place in the block's text, a space on both sides (`The 13 teh the end`), and stored `element_data` notes after the block at the pb's offset: the label (`name=tei.milestone`, text `pb`) and `facs` and `ed` when given. A `milestone` inside a `p` or `stage` is read the same way (Folger's line numbers) |
 | `lb` | a line break (`break`: `\n` in the block; a space in a value); `lb[@break='no']`, a break inside a word, adds nothing; `lb@n` not read |
 | `choice` | every alternative stays in the text, in the file's order (`teh the`); each of `sic`, `corr`, `orig`, `reg`, `abbr`, `expan` also gives a stored `element_data` note after the block saying which it is (`name=tei.choice`, text `sic`, ...), at the element's offset |
 | `app`, `lem`, `rdg` | in the text; records with `tei.app` = `lem`/`rdg` and `tei.wit` |
-| `add`, `del` | in the text; records with `tei.edit` = `add`/`del` |
+| `add`, `del` | in the text, set off by a space from an element next to them (`<del>went</del><add>came</add>` is `went came`; inside a word, `un<del>til</del>`, as written); records with `tei.edit` = `add`/`del` |
 | `list`, `item`, `list/label` | list (ordered when `@type` is `ordered` or `numbered`), items, label as `Marker` |
 | `table`, `row`, `cell` | table; `role="label"` rows and cells are headers; `cols`/`rows` spans |
 | `figure`, `graphic`, `figDesc` | image (id = `url`), `figDesc` a paragraph |

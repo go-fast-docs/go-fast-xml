@@ -38,7 +38,7 @@ are read generically (and counted) unless their names are below.
 | `@conref`, `@conkeyref`, `@keyref` on `p`, `ph`, `keyword` | kept as written in `Attrs` (`dita.conref`...); **conref content is not resolved** |
 | `fn` | footnote, `Marker` from `callout` |
 | `draft-comment`, `required-cleanup` | `note` of type `comment`; inside a paragraph, a note after it |
-| inline programming and UI elements (`codeph`, `filepath`, `cmdname`, `uicontrol`...) | code or bold spans; `b`, `i`, `sup`, `sub`, `tt`, `term`, `cite` spans |
+| inline programming and UI elements (`codeph`, `filepath`, `cmdname`, `uicontrol`...) | code or bold spans; `b`, `i`, `sup`, `sub`, `tt`, `term`, `cite` spans; a `uicontrol` is set off by a space from an element next to it (the steps of a `menucascade`: `File Open`) |
 | map: `topicref`, `mapref`, `keydef`, `chapter`, `ditavalref`, `topichead`, `topicgroup` and the like | **list items nested as in the map**; `href` (`navtitle` for `topichead`) is the item's text when it has none of its own (`value`, with `Attrs["attribute"]`); `dita.href`, `dita.keys`, `dita.keyref`, `dita.navtitle`, `dita.scope`, `dita.format`, `dita.chunk`, `dita.processing_role` in `Attrs`. Nothing is fetched |
 | `reltable` | table (`relheader` header row, `relcell` cells) |
 | `related-links/link` | list items with `dita.href` |

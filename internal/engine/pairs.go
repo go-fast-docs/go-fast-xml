@@ -258,6 +258,18 @@ func (e *Engine) endRestTable(f *frame, row *table) {
 	t.check()
 }
 
+// endRowOf ends the row (or one_row table) f of the table t. A row that
+// reading stopped in is dropped, and with it the rows its "rest_table"
+// took from it.
+func (e *Engine) endRowOf(f *frame, t *table) {
+	e.endRestTable(f, t)
+	open := t.inRow
+	t.endRow()
+	if pt := f.pt; open && t.short && pt != nil && pt.rest != nil {
+		pt.t.truncate(pt.first)
+	}
+}
+
 // restBlock is the rest table of t, cited from its first row's element
 // to its last's.
 func (e *Engine) restBlock(t *table) (gofastcore.Block, bool) {
@@ -272,6 +284,7 @@ func (e *Engine) restBlock(t *table) (gofastcore.Block, bool) {
 		end = max(end, l.Offset+l.Length)
 	}
 	if start < 0 {
+		t.refund(0)
 		return gofastcore.Block{}, false
 	}
 	return t.block(e, start, end)

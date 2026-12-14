@@ -38,6 +38,7 @@ them); a reader that wants one body can ignore the parts.
 | `ack`, `app-group`, `app`, `notes`, `glossary`, `fn-group`, `ref-list` | sections, `title` a heading with the element's `id` as anchor |
 | `p` | paragraph, anchor `id` |
 | `list` | list; ordered when `list-type` is `order`, `alpha-*` or `roman-*`; `label` of an item is its `Marker` |
+| `list-item/label` | the item's `Marker`, in place of an ordered list's generated number; in a list read as lines of a `p` or a table cell, the start of the item's line (`a) first`), with no generated number beside it |
 | `def-list`/`def-item` | list; the `term` is the item, the `def` paragraphs follow at the item's depth |
 | `disp-quote`, `verse-group` | quote |
 | `preformat`, `code` | code (`Language` from `code@language`) |
@@ -46,8 +47,8 @@ them); a reader that wants one body can ignore the parts.
 | `table-wrap` | `label` a caption block, `caption` a caption block (both anchored at the table-wrap's `id`), `table` (XHTML, `thead/tr` header rows, `colspan`/`rowspan`) a table; `oasis:table` read as CALS; `table-wrap-foot` notes as footnotes |
 | `disp-formula` | MathML: a `formula` block, notation `plain`, text content, `Attrs["jats.math"]=mathml` (the part carries `input.unread_content` naming MathML); `tex-math`: `formula`, notation `latex`; `label` is the `Marker`; anchor = the formula's `id`; `alternatives` keeps every alternative |
 | `inline-formula`, `mml:*` in text | inline: the MathML's text stays in its paragraph |
-| `fn` | footnote, anchor `id`, `Marker` from `label` |
-| `ref` | footnote, anchor `id` (what `xref@rid` points at), `Marker` from `label`, `jats.field=ref`; the citation's fields (`element-citation`, `mixed-citation` and their children) are its text, set off by spaces (`Smith J 2010 On tests Nature 1 2 10.1/x`) |
+| `fn` | footnote, anchor `id`, `Marker` from `label`; inside a `title` or the `article-title` it follows the heading and is not text of the title or of `Metadata.Title` |
+| `ref` | footnote, anchor `id` (what `xref@rid` points at), `Marker` from `label`, `jats.field=ref`; the citation's fields (`element-citation`, `mixed-citation` and their children) are its text, set off by a space from a field next to them (`Smith J 2010 On tests Nature 1 2 10.1/x`); punctuation the file writes between fields stays as written (`Roe P (2011). On tests.`); the members a `collab` lists (`collab/contrib-group`) are set off from its name |
 | `supplementary-material`, `media` | caption block; `xlink:href` in `Attrs["jats.href"]` of the first block |
 | `xref` | link span to the target's `id` (`rid`) |
 | `ext-link`, `uri`, `pub-id`, `related-article` (in text) | link span to `xlink:href` |

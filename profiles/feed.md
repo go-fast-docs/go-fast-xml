@@ -22,7 +22,7 @@ built-in profile's selector names these roots.
 | `channel/description`, `itunes:summary`, `googleplay:description` | `when: markup`: a child document (`text/html`), else a paragraph |
 | `feed/subtitle` | by `type`: `html`, `xhtml` a child document; otherwise a paragraph |
 | `channel/language`, `dc:language` | `Metadata.Language` |
-| `lastBuildDate`, `dc:date`, Atom `updated` | `Metadata.Modified` (RFC 3339, or RFC 822 with a numeric offset or GMT/UT/Z; otherwise as written in `Extra["modified"]`) |
+| `lastBuildDate`, `dc:date`, Atom `updated` | `Metadata.Modified` (RFC 3339, or RFC 822 with a numeric offset or GMT/UT/Z; otherwise as written in `Extra["modified"]`, with `input.repaired` (info) saying so: a zone name such as `EST` does not say its offset) |
 | `channel/pubDate` | `Metadata.Created`, same rule |
 | `channel/category`, `itunes:category@text`, Atom `category@term` | `Metadata.Keywords` |
 | `dc:creator`, `itunes:author`, `googleplay:author`, Atom `author/name` | `Metadata.Authors` |

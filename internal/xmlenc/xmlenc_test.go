@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"testing/iotest"
 	"unicode/utf16"
@@ -58,14 +59,57 @@ func TestSniff(t *testing.T) {
 
 func TestUnsupported(t *testing.T) {
 	for _, src := range []string{
-		`<?xml version="1.0" encoding="ISO-2022-KR"?><a/>`,
-		`<?xml version="1.0" encoding="UTF-7"?><a/>`,
-		`<?xml version="1.0" encoding="x-nonsense"?><a/>`,
 		"\x00\x00\xFE\xFF\x00\x00\x00<",
+		// A label that names no encoding decoded here, in bytes that are
+		// not UTF-8 and that no encoding is recognised from.
+		"<?xml version=\"1.0\" encoding=\"x-nonsense\"?><a>\xE9</a>",
 	} {
 		if _, err := Sniff([]byte(src)); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%q: %v", src, err)
 		}
+	}
+}
+
+// A declared label that names no encoding decoded here decides nothing:
+// the document is read as one that declares none, as UTF-8 when its bytes
+// are valid UTF-8, else in the encoding recognised from them, and the
+// label is reported.
+func TestUnknownLabel(t *testing.T) {
+	for _, label := range []string{"UTF-8-W/O-BOM", "UTF8-BOM", "x-nonsense", "ISO-2022-KR", "UTF-7"} {
+		src := `<?xml version="1.0" encoding="` + label + `"?><a>café</a>`
+		r, err := Sniff([]byte(src))
+		if err != nil || !r.UTF8 || r.Detected || r.Unsupported != strings.ToLower(label) || r.Contradicted() {
+			t.Errorf("%s: %+v, %v", label, r, err)
+		}
+	}
+	// Not UTF-8: recognised from the bytes, as with no declaration.
+	text := strings.Repeat("\xcf\xf0\xe8\xe2\xe5\xf2, \xec\xe8\xf0! \xdd\xf2\xee \xf2\xe5\xea\xf1\xf2 \xed\xe0 \xf0\xf3\xf1\xf1\xea\xee\xec \xff\xe7\xfb\xea\xe5. ", 20)
+	with, errWith := Sniff([]byte(`<?xml version="1.0" encoding="x-nonsense"?><a>` + text + `</a>`))
+	none, errNone := Sniff([]byte(`<?xml version="1.0"?><a>` + text + `</a>`))
+	if errNone != nil || !none.Detected {
+		t.Fatalf("no declaration: %+v, %v: the test needs text an encoding is recognised from", none, errNone)
+	}
+	if errWith != nil || !with.Detected || with.Enc != none.Enc || with.Unsupported != "x-nonsense" {
+		t.Errorf("unknown label, not UTF-8: %+v, %v; with no declaration %+v", with, errWith, none)
+	}
+	// A label that is known is not reported.
+	if r, err := Sniff([]byte(`<?xml version="1.0" encoding="windows-1252"?><a/>`)); err != nil || r.Unsupported != "" {
+		t.Errorf("known label: %+v, %v", r, err)
+	}
+	// After a byte order mark the mark decides, and the unknown label is
+	// reported all the same; a known one is not.
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF8-BOM\"?><a/>")); err != nil || !r.UTF8 || r.Skip != 3 || r.Unsupported != "utf8-bom" || r.Contradicted() {
+		t.Errorf("byte order mark, unknown label: %+v, %v", r, err)
+	}
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?><a/>")); err != nil || r.Unsupported != "" {
+		t.Errorf("byte order mark, UTF-8: %+v, %v", r, err)
+	}
+	if r, err := Sniff([]byte("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"windows-1252\"?><a/>")); err != nil || r.Unsupported != "" || !r.Contradicted() {
+		t.Errorf("byte order mark, windows-1252: %+v, %v", r, err)
+	}
+	// An encoding given from outside: the declaration is not looked at.
+	if r, err := SniffAs([]byte(`<?xml version="1.0" encoding="x-nonsense"?><a/>`), charset.UTF8); err != nil || r.Unsupported != "" {
+		t.Errorf("given from outside: %+v, %v", r, err)
 	}
 }
 
