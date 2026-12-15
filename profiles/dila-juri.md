@@ -35,9 +35,10 @@ Old decisions are given as written: all capitals, page headers, a whole
 decision as one run of `br`-broken lines in `CONTENU` (one inferred
 paragraph, one line per printed line, however long: no block is split
 by size). Nothing is inferred: no heading is made from a line
-that looks like one. Characters the file holds as C1 controls (some
-decisions hold windows-1252's `€` as U+0080) are removed by core's text
-convention, with `text.control_characters_removed`.
+that looks like one. Code points from U+0080 to U+009F (some
+decisions hold windows-1252's `€` as U+0080) are read as the windows-1252
+characters they stand for by core's text convention, with
+`text.c1_read_as_windows_1252`.
 
 ## Citing a block
 

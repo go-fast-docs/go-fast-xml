@@ -41,7 +41,7 @@ type transCase struct {
 	keyed bool
 	// codepoint: elements whose rule writes the character an attribute
 	// holds in hexadecimal (XLIFF 2 cp@hex), path to the attribute; a
-	// control character (Cc) is not written.
+	// control character (below U+0020, or U+007F) is not written.
 	codepoint map[string]string
 	// ancestorCols: the leading columns of a row taken from an
 	// ancestor's attributes (XLIFF 2 unit@id, name, type), outside the

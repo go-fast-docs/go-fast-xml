@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-xml/internal/generic"
 	"github.com/go-fast-docs/go-fast-xml/internal/profile"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlread"
@@ -126,9 +127,7 @@ func (e *Engine) startDocument(f *frame, el *xmlread.Element) {
 	e.doc = &docCap{media: media, sink: f.sink, from: el.End, bound: MaxAttachmentBytes,
 		raw: media == profile.MediaXHTML && e.opts.Raw != nil && !f.rule.Base64, base64: f.rule.Base64}
 	if q := f.rule.NameAttr; q != nil {
-		if v, ok := e.Attr(0, *q); ok {
-			e.doc.name = e.clean(v)
-		}
+		e.doc.name, _ = e.attr(*q)
 	}
 }
 
@@ -254,11 +253,7 @@ func (d *docCap) sinkText(t []byte) {
 	if s.cut {
 		return
 	}
-	if s.b.Len()+len(t) > generic.MaxCellBytes {
-		t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-		s.cut = true
-	}
-	s.b.Append(t, false)
+	s.cut = s.b.AppendWithin(t, false, generic.MaxCellBytes-s.b.Len())
 }
 
 // escape appends v to dst with the characters markup gives meaning to
@@ -381,8 +376,8 @@ func (e *Engine) endDocument(f *frame, cstart, end int64) blockRef {
 		return ref
 	}
 	text := d.withoutComments(data)
-	if len(bytes.TrimSpace(text)) == 0 || f.rule.WhenMarkup && !d.elems && !HasMarkup(text) {
-		if f.rule.WhenMarkup && len(bytes.TrimSpace(text)) > 0 {
+	if len(clean.TrimSpaceBytes(text)) == 0 || f.rule.WhenMarkup && !d.elems && !HasMarkup(text) {
+		if f.rule.WhenMarkup && len(clean.TrimSpaceBytes(text)) > 0 {
 			e.Plain++
 		}
 		return paragraph("")
@@ -498,7 +493,18 @@ func (e *Engine) childName(f *frame, anchor string) string {
 		}
 		name += "#" + anchor
 	}
-	return e.clean(name)
+	return e.childLabel(name)
+}
+
+// childLabel cleans the name of a child: element names, which are not
+// text (generic.CleanName), and an anchor, cleaned already and counted as
+// the child's anchor.
+func (e *Engine) childLabel(name string) string {
+	s, _, cut := generic.Clean(name, generic.MaxValueBytes, &e.scratch)
+	if cut {
+		e.ValuesCut++
+	}
+	return s
 }
 
 // linkChild records a child in the innermost section it stands in.
@@ -565,7 +571,7 @@ func (e *Engine) flushWaiting(f *frame) {
 		case w.attr != "":
 			b.Kind = gofastcore.KindNote
 			attrs[gofastcore.AttrNoteType] = gofastcore.NoteAttribute
-			attrs[generic.AttrAttribute] = generic.CleanName(generic.CutString(w.attr, generic.MaxNameBytes), &e.scratch)
+			attrs[generic.AttrAttribute] = generic.CleanName(generic.CutString(w.attr, generic.MaxNameBytes))
 			b.Loc.Element = w.path
 		case r != nil && r.As == profile.AsBlock && r.Kind == gofastcore.KindParagraph:
 		case r != nil && r.As == profile.AsNote:
@@ -606,7 +612,7 @@ func (e *Engine) endSection(f *frame) {
 				if len(a) > MaxChildNameBytes {
 					a = a[:cutAt([]byte(a), MaxChildNameBytes)]
 				}
-				c.Source.Name = e.clean(l.name + "#" + a)
+				c.Source.Name = e.childLabel(l.name + "#" + a)
 			}
 		}
 	}

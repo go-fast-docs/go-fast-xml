@@ -214,6 +214,11 @@ func (e *Engine) tableInNote(f *frame, t *table, end int64) {
 				e.lineBreak(s, true)
 			}
 			s.b.Append([]byte(text), true)
+			for _, row := range b.Table.Rows {
+				for _, c := range row {
+					e.absorb(&s.b, c)
+				}
+			}
 			// What follows in the note starts a line of its own.
 			e.lineBreak(s, true)
 			s.fresh = true

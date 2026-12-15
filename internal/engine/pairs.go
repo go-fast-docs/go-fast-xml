@@ -128,11 +128,11 @@ func (e *Engine) pairAttrs(f *frame, el *xmlread.Element) {
 		if a.Value == "" || generic.Skipped(el, a) {
 			continue
 		}
-		v := e.clean(a.Value)
+		v := e.cleanAttr(a)
 		if v == "" {
 			continue
 		}
-		n := generic.CleanName(generic.CutString(a.Local, generic.MaxNameBytes), &e.scratch)
+		n := generic.CleanName(generic.CutString(a.Local, generic.MaxNameBytes))
 		f.pairAttrs = append(f.pairAttrs, kv{f.pairName + "/@" + n, v, ""})
 	}
 }
@@ -150,7 +150,7 @@ func (e *Engine) pairName(at int, local bool) string {
 	n := len(e.frames)
 	parent := e.frames[at].pt.parent && at > 0
 	if local || at == n-1 && !parent {
-		return generic.CleanName(generic.CutString(e.frames[n-1].name.Local, generic.MaxNameBytes), &e.scratch)
+		return generic.CleanName(generic.CutString(e.frames[n-1].name.Local, generic.MaxNameBytes))
 	}
 	var b strings.Builder
 	from := at + 1
@@ -171,14 +171,14 @@ func (e *Engine) pairName(at int, local bool) string {
 		}
 		b.WriteString(s)
 	}
-	return generic.CleanName(b.String(), &e.scratch)
+	return generic.CleanName(b.String())
 }
 
 // endPair writes a pair element's value and its attributes as rows.
 func (e *Engine) endPair(f *frame, end int64) {
 	if f.sink != nil {
 		s := e.closeSink(f)
-		text := s.b.String()
+		text := e.out.Text(&s.b)
 		if f.pairMeta != nil {
 			e.setPairDate(f.pairMeta, text)
 		}

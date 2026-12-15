@@ -3,8 +3,9 @@ package profile
 import (
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // QName is a namespace URI and a local name.
@@ -290,7 +291,7 @@ func HasToken(v, t string) bool {
 			return false
 		}
 		v = v[i:]
-		j := strings.IndexFunc(v, unicode.IsSpace)
+		j := strings.IndexFunc(v, clean.IsSpace)
 		if j < 0 {
 			j = len(v)
 		}
@@ -302,12 +303,12 @@ func HasToken(v, t string) bool {
 	return false
 }
 
-func isNotSpace(r rune) bool { return !unicode.IsSpace(r) }
+func isNotSpace(r rune) bool { return !clean.IsSpace(r) }
 
 // Tokens returns the set of white-space separated tokens of v.
 func Tokens(v string) map[string]bool {
 	set := map[string]bool{}
-	for _, f := range strings.Fields(v) {
+	for _, f := range clean.Fields(v) {
 		set[f] = true
 	}
 	return set

@@ -5,7 +5,6 @@
 package engine
 
 import (
-	"bytes"
 	"fmt"
 	"math"
 	"slices"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/blocktext"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-xml/internal/generic"
 	"github.com/go-fast-docs/go-fast-xml/internal/profile"
@@ -127,6 +127,7 @@ type sink struct {
 	// structure captures
 	structure bool
 	sb        []byte
+	sbCounts  clean.Counts // what cleaning counted in sb's quoted text
 	levels    []structLevel
 	cut       bool
 	href      string // a cell's first link
@@ -137,7 +138,7 @@ func (s *sink) reset(kind sinkKind, start int64) {
 	s.kind, s.start, s.end, s.pieces, s.pieceAt, s.done, s.restart = kind, start, start, 0, start, false, false
 	s.b.Reset()
 	s.opened, s.after, s.marker = 0, nil, ""
-	s.structure, s.sb, s.levels, s.cut, s.href = false, s.sb[:0], s.levels[:0], false, ""
+	s.structure, s.sb, s.sbCounts, s.levels, s.cut, s.href = false, s.sb[:0], clean.Counts{}, s.levels[:0], false, ""
 	s.fresh, s.auto, s.verbatim, s.owed = false, false, false, ""
 }
 
@@ -210,14 +211,17 @@ type held struct {
 }
 
 type frame struct {
-	name    profile.QName
-	qname   string
-	rule    *profile.Rule
-	role    role
-	start   int64
-	kept    []xmlread.Attr
-	sink    *sink
-	prevCur *sink
+	name  profile.QName
+	qname string
+	rule  *profile.Rule
+	role  role
+	start int64
+	kept  []xmlread.Attr
+	// keptClean: the values of kept that cleaning changed, cleaned: an
+	// attribute read by rules of elements inside this one is one text.
+	keptClean map[profile.QName]string
+	sink      *sink
+	prevCur   *sink
 	// suspended: a part, table, image or "split" element met inside an
 	// open block, which it ended; resume is that block's sink, resumed
 	// when the element ends.
@@ -377,6 +381,9 @@ type Engine struct {
 	// extra collects the values of each Metadata.Extra key, joined as
 	// they come and written to Meta.Extra once, at Finish.
 	extra map[string]*strings.Builder
+	// extraFrom has the values of extra cleaning counted something in
+	// (see ExtraCounts).
+	extraFrom map[string][]string
 
 	parts  []*gofastcore.Part
 	stored *gofastcore.Part
@@ -384,6 +391,9 @@ type Engine struct {
 
 	frames []frame
 	attrs  []xmlread.Attr // the element being started
+	// cleaned: the values of attrs that cleaning counted something in,
+	// cleaned: an attribute several rules read is one text.
+	cleaned map[*xmlread.Attr]string
 	// The inline "space" rule sets an element off from an element next
 	// to it, with no character data between the two. after is the sink an
 	// element last ended in, and owe the sink a "space" element last
@@ -424,7 +434,6 @@ type Engine struct {
 	// NotesCut counts notes left out because MaxPendingBlocks notes
 	// already waited for the block they stand in.
 	NotesCut int
-	Controls int
 	// DatesKept lists the dates of "metadata" rules (created, modified)
 	// that are not dates that can be read, kept as written in
 	// Metadata.Extra: each element name and key once, in file order.
@@ -536,8 +545,6 @@ func (e *Engine) getSink(kind sinkKind, start int64) *sink {
 }
 
 func (e *Engine) putSink(s *sink) {
-	e.Controls += s.b.Removed
-	s.b.Removed = 0
 	if len(e.free) < 64 {
 		e.free = append(e.free, s)
 	}
@@ -614,6 +621,7 @@ func (e *Engine) parent() *frame {
 // StartElement implements xmlread.Handler.
 func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 	e.attrs = el.Attrs
+	clear(e.cleaned)
 	e.frames = append(e.frames, frame{name: profile.QName{URI: e.p.ElementNamespace(el.URI), Local: el.Local}, qname: el.Name, start: el.Start})
 	f := e.top()
 	if e.owe != nil {
@@ -925,8 +933,7 @@ func (e *Engine) childAttrs(el *xmlread.Element) []profile.QName {
 			}
 			s.filled = true
 			read = append(read, s.v.Attr)
-			if v, ok := e.Attr(0, s.v.Attr); ok {
-				v = e.clean(v)
+			if v, ok := e.attr(s.v.Attr); ok {
 				e.fill(o, s, v)
 				if s.use == useFirst && !o.first.ok() {
 					e.wait(o, s.v, v, el)
@@ -1054,13 +1061,13 @@ func (e *Engine) attrNotes(el *xmlread.Element, dst []gofastcore.Block, display 
 		if a.Value == "" || generic.Skipped(el, a) || e.readAttr(a) {
 			continue
 		}
-		text := e.clean(a.Value)
+		text := e.cleanAttr(a)
 		if text == "" {
 			continue
 		}
 		dst = append(dst, gofastcore.Block{Kind: gofastcore.KindNote, Origin: gofastcore.OriginInferred, Text: text, Display: display,
 			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute,
-				generic.AttrAttribute: generic.CleanName(generic.CutString(a.Name, generic.MaxNameBytes), &e.scratch)},
+				generic.AttrAttribute: generic.CleanName(generic.CutString(a.Name, generic.MaxNameBytes))},
 			Loc: gofastcore.Location{Offset: el.Start, Length: el.End - el.Start, Element: e.path()}})
 	}
 	return dst
@@ -1081,20 +1088,76 @@ func (e *Engine) path() string {
 		}
 		b.WriteString(n)
 	}
-	return generic.CleanName(b.String(), &e.scratch)
+	return generic.CleanName(b.String())
 }
 
 // clean applies the text conventions to a value, cut to MaxValueBytes.
 func (e *Engine) clean(v string) string {
-	if len(v) > generic.MaxValueBytes {
-		v = generic.CutString(v, generic.MaxValueBytes)
+	s, n, cut := generic.Clean(v, generic.MaxValueBytes, &e.scratch)
+	if cut {
 		e.ValuesCut++
 	}
-	s := generic.Clean(v, false, &e.scratch)
-	e.Controls += e.scratch.Removed
-	e.scratch.Removed = 0
+	return e.out.Cleaned.Note(s, n)
+}
+
+// cleanAttr is clean for the value of an attribute of the element being
+// started, which more than one rule may read: what cleaning counts in it
+// is counted once.
+func (e *Engine) cleanAttr(a *xmlread.Attr) string {
+	if s, ok := e.cleaned[a]; ok {
+		return s
+	}
+	s, n, cut := generic.Clean(a.Value, generic.MaxValueBytes, &e.scratch)
+	if cut {
+		e.ValuesCut++
+	}
+	if n == (clean.Counts{}) {
+		return s
+	}
+	if e.cleaned == nil {
+		e.cleaned = map[*xmlread.Attr]string{}
+	}
+	s = e.out.Cleaned.Note(s, n)
+	e.cleaned[a] = s
 	return s
 }
+
+// attr returns the value of the attribute q of the element being
+// started, cleaned.
+func (e *Engine) attr(q profile.QName) (string, bool) {
+	for i := range e.attrs {
+		if a := &e.attrs[i]; a.Local == q.Local && a.URI == q.URI {
+			return e.cleanAttr(a), true
+		}
+	}
+	return "", false
+}
+
+// cleanKept returns the value of the attribute a kept of the open
+// element f, cleaned.
+func (e *Engine) cleanKept(f *frame, a *xmlread.Attr) string {
+	q := profile.QName{URI: a.URI, Local: a.Local}
+	if s, ok := f.keptClean[q]; ok {
+		return s
+	}
+	s, n, cut := generic.Clean(a.Value, generic.MaxValueBytes, &e.scratch)
+	if cut {
+		e.ValuesCut++
+	}
+	if n == (clean.Counts{}) {
+		return s
+	}
+	if f.keptClean == nil {
+		f.keptClean = map[profile.QName]string{}
+	}
+	s = e.out.Cleaned.Note(s, n)
+	f.keptClean[q] = s
+	return s
+}
+
+// absorb counts in b what cleaning counted in v, a string written into
+// b's text and given nowhere else.
+func (e *Engine) absorb(b *generic.Builder, v string) { b.Count(e.out.Cleaned.Take(v)) }
 
 // value resolves a value source that does not read a child. ok is false
 // for one that does: it is read when the child comes.
@@ -1116,9 +1179,10 @@ func (e *Engine) value(v *profile.Value) (string, bool) {
 	case v.Of != nil:
 		for i := len(e.frames) - 2; i >= 0; i-- {
 			if e.frames[i].name == *v.Of {
-				for _, a := range e.frames[i].kept {
-					if a.Local == v.Attr.Local && a.URI == v.Attr.URI {
-						return e.clean(a.Value), true
+				f := &e.frames[i]
+				for k := range f.kept {
+					if a := &f.kept[k]; a.Local == v.Attr.Local && a.URI == v.Attr.URI {
+						return e.cleanKept(f, a), true
 					}
 				}
 				return "", true
@@ -1131,7 +1195,7 @@ func (e *Engine) value(v *profile.Value) (string, bool) {
 			return "", true
 		}
 		if c, ok := codepoint(s); ok {
-			return string(c), true
+			return e.clean(string(c)), true
 		}
 		// Not a character: nothing is written, and the attribute is
 		// counted as not read.
@@ -1143,24 +1207,24 @@ func (e *Engine) value(v *profile.Value) (string, bool) {
 		}
 		return "", true
 	default:
-		if s, ok := e.Attr(0, v.Attr); ok {
-			return e.clean(s), true
-		}
-		return "", true
+		s, _ := e.attr(v.Attr)
+		return s, true
 	}
 }
 
 // codepoint reads a code point written in hexadecimal (Formex
 // QUOT.START@CODE="2018"): 1 to 6 digits, white space around them
-// allowed. Surrogates, values past U+10FFFF and controls (category Cc)
-// are not characters to write.
+// allowed. Surrogates, values past U+10FFFF, and control characters that
+// have no meaning as text (below U+0020, and U+007F) are not characters
+// to write. One from U+0080 to U+009F is written as any text is, as the
+// windows-1252 character of that value.
 func codepoint(s string) (rune, bool) {
-	s = strings.TrimSpace(s)
+	s = clean.TrimSpace(s)
 	if s == "" || len(s) > 6 {
 		return 0, false
 	}
 	n, err := strconv.ParseUint(s, 16, 32)
-	if err != nil || n > unicode.MaxRune || n >= 0xD800 && n <= 0xDFFF || unicode.IsControl(rune(n)) {
+	if err != nil || n > unicode.MaxRune || n >= 0xD800 && n <= 0xDFFF || n < 0x20 || n == 0x7F {
 		return 0, false
 	}
 	return rune(n), true
@@ -1350,6 +1414,7 @@ func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
 				if r.Marker != nil {
 					if m, _ := e.value(r.Marker); m != "" {
 						s.b.Append([]byte(m+" "), false)
+						e.absorb(&s.b, m)
 					}
 				} else if p.ordered {
 					// Written before the line's first text, unless that
@@ -1404,7 +1469,7 @@ func (e *Engine) test(t *profile.Test) bool {
 		return t.Const
 	}
 	v, ok := e.Attr(0, *t.Attr)
-	return ok && slices.Contains(t.In, strings.TrimSpace(v))
+	return ok && slices.Contains(t.In, clean.TrimSpace(v))
 }
 
 // startRule starts an element whose rule makes blocks or holds them.
@@ -1587,7 +1652,7 @@ func spanValue(s string, ok bool) int {
 	if !ok {
 		return 1
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(s))
+	n, err := strconv.Atoi(clean.TrimSpace(s))
 	if err != nil || n < 1 {
 		return 1
 	}
@@ -1609,8 +1674,8 @@ func (e *Engine) common(f *frame, el *xmlread.Element) {
 			e.anchors = append(e.anchors, anchorAt{v, len(e.frames)})
 			e.wait(f, r.Anchor, v, el)
 		}
-	} else if v, ok := el.Attr(xmlscan.XMLNamespace, "id"); ok {
-		f.anchor = e.clean(v)
+	} else if v, ok := e.attr(profile.QName{URI: xmlscan.XMLNamespace, Local: "id"}); ok {
+		f.anchor = v
 	}
 	for _, x := range r.Mark {
 		if v, ok := e.resolve(f, x.Value, x.Key, useMark); ok && v != "" {
@@ -1642,7 +1707,7 @@ func (e *Engine) common(f *frame, el *xmlread.Element) {
 // from its parent.
 func (e *Engine) declared(f *frame, r *profile.Rule) {
 	if d := r.Display; d != nil {
-		if v, ok := e.Attr(0, d.Attr); ok && slices.Contains(d.In, strings.TrimSpace(v)) {
+		if v, ok := e.Attr(0, d.Attr); ok && slices.Contains(d.In, clean.TrimSpace(v)) {
 			f.display |= d.Reason
 		}
 	}
@@ -1679,6 +1744,21 @@ func (e *Engine) setExtra(k, v, join string) {
 		b.WriteString(join)
 	}
 	b.WriteString(v)
+	if e.out.Cleaned.Has(v) {
+		if e.extraFrom == nil {
+			e.extraFrom = map[string][]string{}
+		}
+		e.extraFrom[k] = append(e.extraFrom[k], v)
+	}
+}
+
+// ExtraCounts returns what cleaning counted in the values joined in
+// Meta.Extra[k].
+func (e *Engine) ExtraCounts(k string) (n clean.Counts) {
+	for _, v := range e.extraFrom[k] {
+		n.Add(e.out.Cleaned.Take(v))
+	}
+	return n
 }
 
 // flushExtra writes the collected Metadata.Extra values, once each.
@@ -1982,12 +2062,13 @@ func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 	}
 	if b.Table != nil {
 		for _, row := range b.Table.Rows {
+			cost += gofastcore.RowCost
 			for _, c := range row {
 				cost += gofastcore.CellCost + len(c)
 			}
 		}
 		for _, d := range b.Table.Cells {
-			cost += len(d.Href)
+			cost += gofastcore.DetailCost + len(d.Href)
 		}
 	}
 	for _, s := range b.Spans {
@@ -2050,6 +2131,13 @@ func (e *Engine) patch(r blockRef, k, v string) {
 	b.Attrs[k] = v
 }
 
+// finish ends the text of s: the text, with what cleaning counted in it
+// noted, and its spans.
+func (e *Engine) finish(s *sink) (string, []gofastcore.Span) {
+	text, spans, _ := s.b.Finish()
+	return e.out.Cleaned.Note(text, s.b.Counts()), spans
+}
+
 // finishSink makes the block of a sink, with the notes that follow it.
 func (e *Engine) finishSink(s *sink, f *frame, kind gofastcore.Kind, origin gofastcore.Origin, end int64) blockRef {
 	var ref blockRef
@@ -2060,9 +2148,10 @@ func (e *Engine) finishSink(s *sink, f *frame, kind gofastcore.Kind, origin gofa
 	fromValue := false
 	if kind == gofastcore.KindListItem && s.b.Len() == 0 && f != nil && f.hasVal && f.val != "" && s.pieces == 0 && !s.done {
 		s.b.Append([]byte(f.val), false)
+		e.absorb(&s.b, f.val)
 		fromValue = true
 	}
-	if text, spans, _ := s.b.Finish(); text != "" || s.marker != "" && !s.auto {
+	if text, spans := e.finish(s); text != "" || s.marker != "" && !s.auto {
 		if text == "" {
 			// A block whose only text is its label: the label is its text.
 			text, s.marker = s.marker, ""
@@ -2180,8 +2269,14 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 			s.sb = append(s.sb, ", "...)
 		}
 		lv.items = true
-		s.sb = strconv.AppendQuote(s.sb, strings.TrimSpace(string(t)))
+		// Cleaned before it is quoted: quoting writes a character that is
+		// not printable as an escape.
+		q, n := clean.StringCounts(t, clean.Trim)
+		s.sb = strconv.AppendQuote(s.sb, q)
 		e.boundStruct(s)
+		if !s.cut {
+			s.sbCounts.Add(n)
+		}
 		return
 	}
 	preserve := s.verbatim
@@ -2203,32 +2298,32 @@ func (e *Engine) Text(r *xmlread.Reader, t []byte, start, end int64) {
 		if s.cut {
 			return
 		}
-		if s.b.Len()+len(t) > generic.MaxCellBytes {
-			t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-			// What is handed over has its own bound; only the fallback
-			// text is cut here.
-			s.cut = true
-		}
 	}
 	if s.cut {
 		return
-	}
-	switch {
-	case e.blockSink(s):
-		// A block is whole however long, within the text budget.
-		t = e.out.Fit(t, s.b.Len(), 0)
-	case s.b.Len()+len(t) > generic.MaxCellBytes:
-		// A cell, a value or a label is cut at its bound.
-		t = t[:cutAt(t, generic.MaxCellBytes-s.b.Len())]
-		s.cut = true
-		e.TextCut++
 	}
 	if s.restart && !spaceOnly(t) {
 		s.restart, s.pieceAt = false, start
 	}
 	// Character data: what comes next is not next to an element.
 	e.after, e.owe = nil, nil
-	s.b.Append(t, preserve)
+	switch within := generic.MaxCellBytes - s.b.Len(); {
+	case e.doc != nil && s == e.doc.sink:
+		// What is handed over has its own bound; only the fallback text
+		// is cut here, or where the text budget ends.
+		if within <= e.out.Room(&s.b, 0) {
+			s.cut = s.b.AppendWithin(t, preserve, within)
+		} else {
+			e.out.Write(&s.b, t, preserve, 0)
+		}
+	case e.blockSink(s):
+		// A block is whole however long, within the text budget.
+		e.out.Write(&s.b, t, preserve, 0)
+	case s.b.AppendWithin(t, preserve, within):
+		// A cell, a value or a label is cut at its bound.
+		s.cut = true
+		e.TextCut++
+	}
 	s.end = max(s.end, end)
 	if !spaceOnly(t) {
 		s.fresh = false
@@ -2309,6 +2404,7 @@ func (e *Engine) breakOpen(at int64) bool {
 		// so far is empty, as after an earlier break) is its text: the
 		// piece made here holds it, so it is not lost.
 		s.b.Append([]byte(s.marker), false)
+		e.absorb(&s.b, s.marker)
 		s.marker = ""
 	}
 	if !e.givePiece(s, at) {
@@ -2322,7 +2418,7 @@ func (e *Engine) breakOpen(at int64) bool {
 // inside it (breakOpen): what follows is a block of the new part.
 func (e *Engine) piece(s *sink, f *frame, kind gofastcore.Kind, origin gofastcore.Origin, at int64) {
 	if s.b.Len() > 0 {
-		text, spans, _ := s.b.Finish()
+		text, spans := e.finish(s)
 		s.opened = 0
 		if text != "" {
 			b := gofastcore.Block{Kind: kind, Origin: origin, Text: text, Marker: s.marker,
@@ -2366,9 +2462,9 @@ func (e *Engine) Comment(r *xmlread.Reader, t []byte, final bool, start, end int
 		e.doc.comment(t, false, final)
 	}
 	// The comment is whole however long, within the text budget.
-	e.com.Append(e.out.Fit(t, e.com.Len(), 0), true)
+	e.out.Write(&e.com, t, true, 0)
 	if final {
-		e.comment(e.com.String(), end)
+		e.comment(e.out.Text(&e.com), end)
 		e.com.Reset()
 		e.inCom = false
 	}
@@ -2528,7 +2624,11 @@ func (e *Engine) textTo(r *xmlread.Reader, s *sink, v string, at int64) {
 	if e.cur != s {
 		e.cur = s
 	}
+	n := s.b.Len()
 	e.Text(r, []byte(v), at, at)
+	if s.b.Len() > n {
+		e.absorb(&s.b, v)
+	}
 	e.cur, e.stray = cur, stray
 }
 
@@ -2538,6 +2638,9 @@ func (e *Engine) textTo(r *xmlread.Reader, s *sink, v string, at int64) {
 func (e *Engine) inlineValue(r *xmlread.Reader, rule *profile.Rule, el *xmlread.Element) {
 	if v, _ := e.value(rule.Value); v != "" {
 		e.Text(r, []byte(v), el.Start, el.Start)
+		if s := e.active(); s != nil {
+			e.absorb(&s.b, v)
+		}
 	}
 }
 
@@ -2560,7 +2663,7 @@ func (e *Engine) endInline(f *frame, end int64) {
 	// A link with no text of its own (DocBook's xref, whose text a
 	// processor makes from its target) has its address nowhere else.
 	t := s.b.Text()
-	empty := f.href != "" && len(bytes.TrimSpace(t[min(f.textAt, len(t)):])) == 0
+	empty := f.href != "" && len(clean.TrimSpaceBytes(t[min(f.textAt, len(t)):])) == 0
 	if f.title == "" && len(f.own) == 0 && len(f.lits) == 0 && !empty {
 		return
 	}
@@ -2651,13 +2754,19 @@ func (e *Engine) endCapture(f *frame, end int64) blockRef {
 	e.cur = f.prevCur
 	var v string
 	if s.structure {
-		v = string(s.sb)
-		if len(v) > generic.MaxValueBytes {
-			v = generic.CutString(v, generic.MaxValueBytes)
+		// boundStruct has counted the cut where the outline passed the
+		// bound as written; where cleaning made it longer, it is counted
+		// here.
+		var n clean.Counts
+		var cut bool
+		v, n, cut = generic.CleanValue(string(s.sb), generic.MaxValueBytes)
+		if cut && !s.cut {
+			e.ValuesCut++
 		}
-		v = generic.CleanName(v, &e.scratch)
+		n.Add(s.sbCounts)
+		v = e.out.Cleaned.Note(v, n)
 	} else {
-		v = s.b.String()
+		v = e.out.Text(&s.b)
 	}
 	for _, b := range s.after {
 		e.add(b, f, false)
@@ -2847,7 +2956,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		}
 	case profile.AsLabel:
 		s := e.closeSink(f)
-		text, id := s.b.String(), s.id
+		text, id := e.out.Text(&s.b), s.id
 		e.keepAfter(s, f)
 		e.putSink(s)
 		if o := e.cur; o != nil && o.kind != skCapture && o.kind != skStray {
@@ -2870,9 +2979,9 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if f.sink != nil {
 			s := e.closeSink(f)
 			if t := f.owner; t != nil && r.Column > 0 {
-				t.columnCell(f.col, s.b.String(), s.href)
+				t.columnCell(f.col, e.out.Text(&s.b), s.href)
 			} else if t != nil {
-				t.endCell(s.b.String(), s.href)
+				t.endCell(e.out.Text(&s.b), s.href)
 			}
 			e.afterTable(s, f)
 			e.putSink(s)
@@ -2928,7 +3037,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		var id uint64
 		if f.sink != nil {
 			s := e.closeSink(f)
-			v, id = s.b.String(), s.id
+			v, id = e.out.Text(&s.b), s.id
 			e.keepAfter(s, f)
 			e.putSink(s)
 		}
@@ -2936,7 +3045,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		e.placed(id, e.metadata(f, v, end))
 	case profile.AsStored:
 		s := e.closeSink(f)
-		if text := s.b.String(); text != "" {
+		if text := e.out.Text(&s.b); text != "" {
 			e.addStored(gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
 				Attrs: map[string]string{gofastcore.AttrStored: r.StoredKind},
 				Loc:   gofastcore.Location{Offset: f.start, Length: max(end-f.start, 0)}})
@@ -2955,7 +3064,7 @@ func (e *Engine) endRest(f *frame) {
 	}
 	s := e.closeSink(f)
 	if t := f.owner; t != nil {
-		t.columnCell(f.rule.Rest-1, s.b.String(), s.href)
+		t.columnCell(f.rule.Rest-1, e.out.Text(&s.b), s.href)
 	}
 	for _, b := range s.after {
 		e.add(b, f, false)
@@ -2991,7 +3100,7 @@ func (e *Engine) closeSink(f *frame) *sink {
 // holdDuplicate keeps the block of an element that may repeat a sibling
 // (duplicate_of) until that sibling is known.
 func (e *Engine) holdDuplicate(f *frame, s *sink, kind gofastcore.Kind, end int64) {
-	text, spans, _ := s.b.Finish()
+	text, spans := e.finish(s)
 	p := e.parent()
 	if p != nil && p.lastChild == f.rule.DuplicateOf && p.lastRef.ok() {
 		// The sibling came first.
@@ -3173,7 +3282,7 @@ const MaxDatesKept = 64
 // keptDate records that the date of the element named name was kept as
 // written in Metadata.Extra under key.
 func (e *Engine) keptDate(name, key string) {
-	d := KeptDate{Element: generic.CleanName(generic.CutString(name, generic.MaxNameBytes), &e.scratch), Key: key}
+	d := KeptDate{Element: generic.CleanName(generic.CutString(name, generic.MaxNameBytes)), Key: key}
 	if len(e.DatesKept) < MaxDatesKept && !slices.Contains(e.DatesKept, d) {
 		e.DatesKept = append(e.DatesKept, d)
 	}
@@ -3233,7 +3342,7 @@ func parseDate(s string) (time.Time, bool) {
 // Finish ends the reading at offset end.
 func (e *Engine) Finish(end int64) {
 	if e.inCom {
-		e.comment(e.com.String(), end)
+		e.comment(e.out.Text(&e.com), end)
 		e.inCom = false
 	}
 	for len(e.frames) > 0 {
@@ -3246,12 +3355,6 @@ func (e *Engine) Finish(end int64) {
 	e.altNotes(true)
 	e.order()
 	e.altNotes(false)
-}
-
-// Counts returns the control characters removed in
-// all the text made.
-func (e *Engine) Counts() (controls int) {
-	return e.Controls + e.com.Removed + e.scratch.Removed
 }
 
 // PartWarnings writes the engine's warnings about part p.
@@ -3316,8 +3419,7 @@ func names(m map[string]int) string {
 		if i == 0 {
 			sep = ": "
 		}
-		var clean generic.Builder
-		fmt.Fprintf(&b, "%s%s (%d)", sep, generic.CleanName(generic.CutString(x.n, generic.MaxNameBytes), &clean), x.c)
+		fmt.Fprintf(&b, "%s%s (%d)", sep, generic.CleanName(generic.CutString(x.n, generic.MaxNameBytes)), x.c)
 	}
 	return b.String()
 }

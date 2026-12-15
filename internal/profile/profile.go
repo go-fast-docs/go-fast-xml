@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // MaxProfileBytes bounds the size of a profile file; MaxRules its rules.
@@ -404,7 +405,7 @@ func (r *Rule) Media(path Path) (string, bool) {
 	v, ok := path.Attr(0, *r.MediaAttr)
 	if r.MediaMap == nil {
 		// An attachment's own media type, as written; none said.
-		if v = strings.TrimSpace(v); !ok || v == "" {
+		if v = clean.TrimSpace(v); !ok || v == "" {
 			return MediaOctetStream, true
 		}
 		return v, true

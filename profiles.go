@@ -212,11 +212,3 @@ func (d *dispatch) Finish(end int64) {
 	}
 	d.g.Finish(end)
 }
-
-func (d *dispatch) Counts() (controls int) {
-	c := d.g.Counts()
-	if d.eng != nil {
-		c += d.eng.Counts()
-	}
-	return c
-}

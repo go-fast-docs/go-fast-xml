@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,7 +32,9 @@ func altNotes(bs []gofastcore.Block) []gofastcore.Block {
 // value the image block has not) or, with no alternative text, left
 // out, and no other difference; and each part has the same warnings, as
 // what is said of a part (part.image_only for one of pictures alone)
-// does not depend on the option. It returns the first difference, or
+// does not depend on the option, but for what cleaning did to the text
+// of a part with an image: the image's own (its address) is not given,
+// and so not counted. It returns the first difference, or
 // "".
 func imagesNoneDiffers(on, none *gofastcore.Document) string {
 	if len(on.Parts) != len(none.Parts) {
@@ -45,7 +48,16 @@ func imagesNoneDiffers(on, none *gofastcore.Document) string {
 			}
 			want = append(want, b)
 		}
-		if a, b := on.Parts[pi].Warnings, none.Parts[pi].Warnings; !reflect.DeepEqual(a, b) {
+		image := func(b gofastcore.Block) bool { return b.Kind == gofastcore.KindImage }
+		said := func(p *gofastcore.Part) []gofastcore.Warning {
+			if !slices.ContainsFunc(on.Parts[pi].Blocks, image) {
+				return p.Warnings
+			}
+			return slices.DeleteFunc(slices.Clone(p.Warnings), func(w gofastcore.Warning) bool {
+				return w.Code == gofastcore.WarnTextControlCharactersRemoved || w.Code == gofastcore.WarnTextC1ReadAsWindows1252
+			})
+		}
+		if a, b := said(&on.Parts[pi]), said(&none.Parts[pi]); len(a)+len(b) > 0 && !reflect.DeepEqual(a, b) {
 			return fmt.Sprintf("part %d: warnings with images %+v, without %+v", pi+1, a, b)
 		}
 		got := none.Parts[pi].Blocks

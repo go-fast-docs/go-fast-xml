@@ -52,7 +52,7 @@ page) that cites "Article 1(2)". Notes carry `NOTE.ID` in `Loc.Anchor`.
 (`@CODE="2018"`); the mark is written in the text where the element
 stands. It is attribute-borne: in the block's span it is the `CODE`
 attribute, not character data. A `CODE` that is not a character (a
-surrogate, past U+10FFFF, a control) writes nothing and is counted in
+surrogate, past U+10FFFF, a control character) writes nothing and is counted in
 `xml.unmapped_attributes`. `CELL@COL` is not needed (cells are in
 order).
 
