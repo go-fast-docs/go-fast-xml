@@ -54,6 +54,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		maxInput   = flags.Int64("max-input-bytes", 0, "size of a file read (0: the default, 4 GiB; -1: no limit)")
 		maxBytes   = flags.Int64("max-decoded-bytes", 0, "bytes entity expansion produces and embedded documents hold, in a file and the files embedded in it (0: the default, 1 GiB; -1: no limit); entity expansion never more than 1 MiB plus 8 times the file")
 		maxText    = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
+		timeout    = flags.Duration("timeout", defaultTimeout, timeoutHelp)
 		quiet      = flags.Bool("quiet", false, "say nothing about files that were read; failures are still reported")
 		version    = flags.Bool("version", false, "print the version and exit")
 		profName   = flags.String("profile", "", "read with this profile: the name of a built-in one, a profile file (JSON, see PROFILE_FORMAT.md), or none for generic reading; by default the profile whose root element the file has, else generic reading")
@@ -117,6 +118,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if *format != "json" && *format != "markdown" && *format != "text" {
 		return fail("unknown format %q: json, markdown or text", *format)
+	}
+	if *timeout < 0 {
+		return fail("-timeout wants 0 (no limit) or more, not %v", *timeout)
 	}
 	var opts gofastcore.Options
 	opts.Limits.MaxInputBytes, opts.Limits.MaxDecodedBytes, opts.Limits.MaxTextBytes = *maxInput, *maxBytes, *maxText
@@ -189,7 +193,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		o := opts
 		o.Name = filepath.Base(path)
-		doc, err := extractor.ExtractFile(ctx, path, &o)
+		fctx, timed := startFile(ctx, *timeout)
+		doc, err := extractor.ExtractFile(fctx, path, &o)
+		err = timed(err)
 		if err != nil {
 			fmt.Fprintf(stderr, "%s: %v\n", path, err)
 			status = 1

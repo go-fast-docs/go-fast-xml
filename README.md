@@ -51,7 +51,7 @@ gofastxml [flags] file-or-directory...
   -profile NAME|FILE|none  -profiles  -spans  -charset NAME
   -draft-profile schema.xsd
   -furniture  -stored[=kinds]  -part-markers  -loc-markers  -children  -exclude-display[=reasons]
-  -max-input-bytes N  -max-decoded-bytes N  -max-text-bytes N
+  -max-input-bytes N  -max-decoded-bytes N  -max-text-bytes N  -timeout D
 ```
 
 A directory stands for the files in it and below it whose names end in `.xml`, `.dita`, `.ditamap`, `.docbook`, `.tei`, `.rss`, `.atom`, `.xlf`, `.xliff`, `.sdlxliff`, `.mxliff`, `.mqxliff` or `.tmx` (in any case). A file named on the command line is read whatever its name. With one input the JSON is indented; with several, each document is one line. Documents go to standard output; warnings of severity error go to standard error; the exit status is 1 if any input could not be read, 2 for a usage error.
@@ -59,6 +59,8 @@ A directory stands for the files in it and below it whose names end in `.xml`, `
 The render flags are the series' shared ones (go-fast-core's README, "Commands"), defined by core's `AddRenderFlags`, and affect Markdown and text only; JSON always has everything. This library writes one stored kind, `markup_comment` (the file's comments), so `-stored=markup_comment` puts comments in the text.
 
 `-profile` takes the name of a built-in profile, a profile file, or `none`; `-profiles` lists the built-in profiles (name and title); `-spans` sets `Options.Spans` (inline styles and links in the JSON); `-charset` sets `Extractor.Charset` for every input; `-attributes=false` sets `AttributesNone`; `-max-input-bytes`, `-max-decoded-bytes` and `-max-text-bytes` set core's limits (0 the default, -1 no limit); `-quiet` says nothing about files that were read; `-version` prints the version. `-draft-profile schema.xsd` writes a draft profile (to `-o` or standard output) and reads no document.
+
+`-timeout` is the longest one file may take, with the files embedded in it (a duration such as `10s`; 30s by default, `0` for no limit): one that takes longer fails with a line that names it and the limit, nothing of it is written, and the next is read.
 
 ## Profiles
 
@@ -378,7 +380,7 @@ The `xml.unmapped_*` and `xml.skipped_elements` warnings list at most 100 names,
 
 With a profile, a block takes from `Limits.MaxTextBytes` its text, its `Marker`, its `Attrs` keys and values, its span addresses and, for a table, `RowCost` for each row, `CellCost` plus the text of each cell and, with `Options.Spans`, `DetailCost` plus the address of each cell that is a link, taken as its rows are read (a block read while the table is open sees what the rows held have left); a value a child gives later (`Attrs`, an image's alt text) is taken when it comes. The records of links in the stored part count the same way.
 
-The context is checked every 1,024 tokens, and every 1,024 constructs passed over without a token (end tags that match nothing, elements past `MaxDepth`). Output is deterministic.
+The library sets no limit of time of its own: a program sets one by giving `Extract` a context with a deadline (`context.WithTimeout`), and a service that reads untrusted files must. The context is checked every 1,024 tokens, and every 1,024 constructs passed over without a token (end tags that match nothing, elements past `MaxDepth`). Output is deterministic.
 
 ## What the file declares
 

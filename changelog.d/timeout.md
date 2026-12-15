@@ -1,0 +1,3 @@
+- **`-timeout`: the longest one file may take, 30 s by default.** A file that takes longer, with the files embedded in it, fails with one line that names it and the limit; nothing of it is written, the next file is read, and the exit status is 1. The time counts from when the reading of the file starts, not while it waits for its turn. A file could hold up a batch for as long as it liked. `-timeout 0` is no limit, as before. Every go-fast command has the flag, with the same sentence in its help.
+  - New `TestTimeout` and `TestStartFile`; they failed before the change.
+  - The library sets no limit of time of its own, as before: the README says how a program sets one, and that a service reading untrusted files must.
