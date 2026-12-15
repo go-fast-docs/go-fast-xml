@@ -36,7 +36,7 @@ Keys of `Extra` and of `Attrs` carry the prefix `xliff2.`.
 | `pc`, `mrk` | inline: their text in place; `mrk@value` (a comment's text) written after it (`with`) |
 | `sm` | inline: nothing but its `value` (`with`) |
 | `em`, `ph`, `sc`, `ec` | inline: nothing (placeholders of codes; their attributes counted) |
-| `cp` | the character `hex` names (`codepoint`); a control character (category Cc, what `cp` is for), surrogate, or value past U+10FFFF writes nothing and `cp@hex` is counted |
+| `cp` | the character `hex` names (`codepoint`); a control character (below U+0020, or U+007F: what `cp` is for), surrogate, or value past U+10FFFF writes nothing and `cp@hex` is counted |
 | `mtc:matches/mtc:match` | its `source` and `target` paragraphs with `xliff2.part`, `mark` `xliff2.field=match`, `xliff2.match_id`, `xliff2.match_ref`, `xliff2.similarity`, `xliff2.match_quality`, `xliff2.origin`, `xliff2.match_type`, `xliff2.match_subtype`, `xliff2.reference` |
 | `gls:glossEntry` | `gls:term`, `gls:translation`, `gls:definition` paragraphs (`xliff2.part`, `xliff2.gls_source`, `xliff2.gls_translation_id`, `xliff2.gls_translation_ref`), `mark` `xliff2.field=glossary`, `xliff2.gls_id`, `xliff2.gls_ref` |
 | `mda:metadata/mda:metaGroup/mda:meta` | paragraph, `xliff2.mda_type`, `mark` `xliff2.field=metadata`, `xliff2.mda_id`, `xliff2.mda_category`, `xliff2.mda_group_id`, `xliff2.mda_applies_to` |

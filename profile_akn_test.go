@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // The harness below (aknCorpusDir, aknCorpus, aknOracleSpec, aknOracles,
@@ -159,13 +160,16 @@ func expandCodepoints(s string) string {
 }
 
 // hexChar is the character of a hex code point, or "" for one the
-// engine refuses (surrogates, past U+10FFFF, controls).
+// engine refuses (surrogates, past U+10FFFF, control characters below
+// U+0020 and U+007F), and the windows-1252 character of one from U+0080
+// to U+009F.
 func hexChar(h string) string {
 	n, err := strconv.ParseUint(strings.TrimSpace(h), 16, 32)
-	if err != nil || n > unicode.MaxRune || n >= 0xD800 && n <= 0xDFFF || unicode.IsControl(rune(n)) {
+	if err != nil || n > unicode.MaxRune || n >= 0xD800 && n <= 0xDFFF || n < 0x20 || n == 0x7F {
 		return ""
 	}
-	return string(rune(n))
+	c, _ := clean.String([]byte(string(rune(n))), clean.Verbatim)
+	return c
 }
 
 func (s *aknOracleSpec) name(n xml.Name) string {
