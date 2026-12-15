@@ -223,20 +223,12 @@ func readCutTable(in *rowsInput, rows, limit int64) (int, error) {
 	var tb *gofastcore.Table
 	var cost int64
 	for _, b := range blocks(doc) {
-		cost += gofastcore.BlockCost + int64(len(b.Text)+len(b.Marker))
-		for k, v := range b.Attrs {
-			cost += int64(len(k) + len(v))
-		}
+		cost += blockCost(&b)
 		if b.Table != nil {
 			if tb != nil {
 				return 0, errors.New("two tables")
 			}
 			tb = b.Table
-			for _, r := range b.Table.Rows {
-				for _, c := range r {
-					cost += gofastcore.CellCost + int64(len(c))
-				}
-			}
 		}
 	}
 	if tb == nil {
@@ -518,14 +510,7 @@ func blockCost(b *gofastcore.Block) int64 {
 		cost += int64(len(k) + len(v))
 	}
 	if b.Table != nil {
-		for _, r := range b.Table.Rows {
-			for _, c := range r {
-				cost += gofastcore.CellCost + int64(len(c))
-			}
-		}
-		for _, d := range b.Table.Cells {
-			cost += int64(len(d.Href))
-		}
+		cost += limittest.TableCost(b.Table) - gofastcore.BlockCost
 	}
 	for _, sp := range b.Spans {
 		cost += int64(len(sp.Href))

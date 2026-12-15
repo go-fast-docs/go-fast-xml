@@ -2062,12 +2062,13 @@ func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 	}
 	if b.Table != nil {
 		for _, row := range b.Table.Rows {
+			cost += gofastcore.RowCost
 			for _, c := range row {
 				cost += gofastcore.CellCost + len(c)
 			}
 		}
 		for _, d := range b.Table.Cells {
-			cost += len(d.Href)
+			cost += gofastcore.DetailCost + len(d.Href)
 		}
 	}
 	for _, s := range b.Spans {

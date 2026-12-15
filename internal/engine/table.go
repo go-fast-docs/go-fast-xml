@@ -49,15 +49,22 @@ type table struct {
 	nextCol  int
 	inHead   bool
 	cut      bool
-	// cost is what the table's block will cost the text budget so far:
-	// the text of its cells, and core's cell cost for every cell of the
-	// grid it will be, each row padded to the widest (ncols). It grows as
-	// cells and rows end and as the width grows, and is taken from the
-	// budget as it grows (charged), so that the rows held are paid for
-	// whatever is read before the table ends. When the budget has not
-	// got what the table asks for, reading stops (over): the row being
-	// read is dropped (dropRow) and the table is given with the rows
-	// read whole before it (Engine.addTable).
+	// cost is what the table's block will cost the text budget so far, by
+	// core's rule: the text of its cells, gofastcore.RowCost for every
+	// row, CellCost for every cell of the grid it will be, each row padded
+	// to the widest (ncols), and DetailCost and its address for every
+	// detail. It grows as cells and rows end and as the width grows, and
+	// is taken from the budget as it grows (charged), so that the rows
+	// held are paid for whatever is read before the table ends. When the
+	// budget has not got what the table asks for, reading stops (over):
+	// the row being read is dropped (dropRow) and the table is given with
+	// the rows read whole before it (Engine.addTable).
+	//
+	// go-fast-ooxml and others take this with a RowFit, which takes each
+	// row before its cells are read. Here how wide a row is, and whether
+	// it is kept, is known when it ends (keyed columns, spans from rows
+	// above, a "rest" column), so the table keeps its own account, to the
+	// same figures.
 	cost    int64
 	charged int64
 	over    bool
@@ -68,6 +75,7 @@ type table struct {
 	base struct {
 		cost                           int64
 		ncols, keys, attrNames, header int
+		keyRow                         bool
 	}
 	e *Engine
 	// fromProfile: the header row is the profile's fixed text. attrNames
@@ -82,6 +90,8 @@ type table struct {
 	// header cell is the key as written.
 	keys    []string
 	keyBase int
+	// keyRow: keyHeader will give the table a header row of its own.
+	keyRow bool
 }
 
 // keyColumn returns the column (0-based) of a "column_key" cell whose
@@ -91,7 +101,12 @@ type table struct {
 func (t *table) keyColumn(e *Engine, base int, key string) int {
 	if len(t.keys) == 0 {
 		t.keyBase = base
-		t.cost += int64(t.ncols) * gofastcore.CellCost // the header row
+		if !t.fromProfile {
+			// The header row: its cells are paid for as a row's are from
+			// here on (widen), and the keys' as they come.
+			t.keyRow = true
+			t.cost += gofastcore.RowCost + int64(t.ncols)*gofastcore.CellCost
+		}
 	}
 	if i := slices.Index(t.keys, key); i >= 0 {
 		return t.keyBase + i
@@ -104,7 +119,8 @@ func (t *table) keyColumn(e *Engine, base int, key string) int {
 		return -1
 	}
 	t.keys = append(t.keys, key)
-	t.cost += int64(len(key)) + gofastcore.CellCost
+	t.cost += int64(len(key))
+	t.widen(t.keyBase + len(t.keys))
 	return t.keyBase + len(t.keys) - 1
 }
 
@@ -227,7 +243,7 @@ func (t *table) refund(keep int64) {
 // row started: its width, its keyed columns, its cost.
 func (t *table) dropRow() {
 	t.short = true
-	t.cost, t.ncols, t.header = t.base.cost, t.base.ncols, t.base.header
+	t.cost, t.ncols, t.header, t.keyRow = t.base.cost, t.base.ncols, t.base.header, t.base.keyRow
 	t.keys = t.keys[:min(len(t.keys), t.base.keys)]
 	t.attrNames = t.attrNames[:min(len(t.attrNames), t.base.attrNames)]
 	t.refund(t.cost)
@@ -239,8 +255,11 @@ func (t *table) truncate(n int) {
 	if n >= len(t.rows) {
 		return
 	}
+	var details int64
+	t.cells, details = dropDetails(t.cells, n)
+	t.cost -= details
 	for i := n; i < len(t.rows); i++ {
-		t.cost -= int64(t.ncols) * gofastcore.CellCost
+		t.cost -= gofastcore.RowCost + int64(t.ncols)*gofastcore.CellCost
 		for _, c := range t.rows[i] {
 			t.cost -= int64(len(c))
 		}
@@ -255,12 +274,16 @@ func (t *table) truncate(n int) {
 }
 
 // widen records that the table is now n columns wide: every row already
-// held will be padded to n.
+// held will be padded to n, and so will the header row of the keys.
 func (t *table) widen(n int) {
 	if n <= t.ncols {
 		return
 	}
-	t.cost += int64(n-t.ncols) * int64(len(t.rows)) * gofastcore.CellCost
+	rows := int64(len(t.rows))
+	if t.keyRow {
+		rows++
+	}
+	t.cost += int64(n-t.ncols) * rows * gofastcore.CellCost
 	t.ncols = n
 	t.check()
 }
@@ -268,6 +291,27 @@ func (t *table) widen(n int) {
 func newTable(e *Engine, model string) *table {
 	e.nextID++
 	return &table{model: model, e: e, id: e.nextID}
+}
+
+// detail records that the cell at row r and column c is a link to href.
+// A table has the details of its cells with Options.Spans.
+func (t *table) detail(r, c int, href string) {
+	if href == "" || t.e == nil || !t.e.opts.Spans {
+		return
+	}
+	t.cells = append(t.cells, gofastcore.CellDetail{Row: r, Col: c, Href: href})
+	t.cost += int64(gofastcore.DetailCost + len(href))
+}
+
+// dropDetails drops the details of the rows from n on, the last of
+// cells, and returns those left and what those dropped cost.
+func dropDetails(cells []gofastcore.CellDetail, n int) ([]gofastcore.CellDetail, int64) {
+	var cost int64
+	for len(cells) > 0 && cells[len(cells)-1].Row >= n {
+		cost += int64(gofastcore.DetailCost + len(cells[len(cells)-1].Href))
+		cells = cells[:len(cells)-1]
+	}
+	return cells, cost
 }
 
 // tableOf returns the table of the innermost open table element.
@@ -288,7 +332,7 @@ func (t *table) startRow(header bool) {
 		t.endRow()
 	}
 	t.locPending = false
-	t.base.cost, t.base.ncols, t.base.keys, t.base.attrNames, t.base.header = t.cost, t.ncols, len(t.keys), len(t.attrNames), t.header
+	t.base.cost, t.base.ncols, t.base.keys, t.base.attrNames, t.base.header, t.base.keyRow = t.cost, t.ncols, len(t.keys), len(t.attrNames), t.header, t.keyRow
 	t.inRow, t.col, t.row = true, 0, t.row[:0]
 	t.rowHead, t.rowCells, t.rowAllHeadCells = header && !t.body, 0, true
 	if t.rowHead {
@@ -361,9 +405,7 @@ func (t *table) endCell(text, href string) {
 	if t.cs > 1 || t.rs > 1 {
 		t.merges = append(t.merges, gofastcore.Merge{Row: r, Col: t.col, RowSpan: t.rs, ColSpan: t.cs})
 	}
-	if href != "" {
-		t.cells = append(t.cells, gofastcore.CellDetail{Row: r, Col: t.col, Href: href})
-	}
+	t.detail(r, t.col, href)
 	t.col += t.cs
 	t.cs = 0
 	t.widen(t.col)
@@ -408,9 +450,7 @@ func (t *table) columnCell(c int, text, href string) {
 	}
 	t.row[c] += text
 	t.cost += int64(len(text))
-	if href != "" {
-		t.cells = append(t.cells, gofastcore.CellDetail{Row: len(t.rows), Col: c, Href: href})
-	}
+	t.detail(len(t.rows), c, href)
 	t.widen(len(t.row))
 }
 
@@ -437,7 +477,7 @@ func (t *table) endRow() {
 		}
 	}
 	t.widen(len(t.row))
-	t.cost += int64(t.ncols) * gofastcore.CellCost
+	t.cost += gofastcore.RowCost + int64(t.ncols)*gofastcore.CellCost
 	t.check()
 	if t.over {
 		t.dropRow()
@@ -496,12 +536,7 @@ func (t *table) block(e *Engine, start, end int64) (gofastcore.Block, bool) {
 	}
 	merges = disjoint(merges, n, t.ncols)
 	tb := &gofastcore.Table{Rows: t.rows, HeaderRows: min(t.header, n), Merges: merges}
-	if e.opts.Spans {
-		for len(t.cells) > 0 && t.cells[len(t.cells)-1].Row >= n {
-			t.cells = t.cells[:len(t.cells)-1] // of a row that was dropped
-		}
-		tb.Cells = t.cells
-	}
+	tb.Cells, _ = dropDetails(t.cells, n) // those of a row that was dropped
 	if t.anyLoc && len(t.locs) == n {
 		tb.RowLocs = t.locs
 	}
@@ -710,6 +745,9 @@ func (e *Engine) payTable(t *table, b *gofastcore.Block, cost int) bool {
 	n := len(tb.Rows)
 	for extra > avail && n > 0 {
 		n--
+		var details int64
+		tb.Cells, details = dropDetails(tb.Cells, n)
+		extra -= gofastcore.RowCost + details
 		for _, c := range tb.Rows[n] {
 			extra -= gofastcore.CellCost + int64(len(c))
 		}
@@ -736,13 +774,6 @@ func (e *Engine) payTable(t *table, b *gofastcore.Block, cost int) bool {
 			}
 		}
 		tb.Merges = merges
-		cells := tb.Cells[:0]
-		for _, c := range tb.Cells {
-			if c.Row < n {
-				cells = append(cells, c)
-			}
-		}
-		tb.Cells = cells
 	}
 	switch {
 	case e.out.Stopped:
