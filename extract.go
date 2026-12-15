@@ -351,7 +351,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 
 	ctx, decode := gofastcore.WithDecodeBudget(ctx, o.Limits, DefaultMaxDecodedBytes)
 	defer decode.Close()
-	ctx, text := gofastcore.WithTextBudget(ctx, o.Limits)
+	ctx, text := gofastcore.WithTextBudgetFor(ctx, o.Limits, size)
 	defer text.Close()
 
 	expansion := int64(EntityExpansionBase)
