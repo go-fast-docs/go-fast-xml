@@ -28,10 +28,10 @@ func (f failsAt) ReadAt(p []byte, off int64) (int, error) {
 	return n, errDisk
 }
 
-// An input that cannot be read is gofastcore.ErrMalformed, as in every
-// go-fast library, with the reader's error in the message: where the
-// start cannot be read, where it ends before the size given, and where
-// reading fails before an element. Once an element is read, a failure
+// An input that cannot be read is gofastcore.ErrMalformed, with the
+// reader's error in the message, as in go-fast-html, go-fast-email and
+// go-fast-rtf: where the start cannot be read, where it ends before the
+// size given, and where reading fails before an element. Once an element is read, a failure
 // is part.failed, and what was read is given.
 func TestReadError(t *testing.T) {
 	src := "<r><p>one</p>" + strings.Repeat("<p>two</p>", 200000) + "</r>"
