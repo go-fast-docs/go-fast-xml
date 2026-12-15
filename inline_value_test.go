@@ -55,17 +55,19 @@ func TestInlineValue(t *testing.T) {
 
 // TestInlineValueCodepoint: {"attr", "codepoint": "hex"} writes the
 // character whose code point the attribute holds in hex (Formex
-// QUOT.START@CODE); surrogates, values past U+10FFFF, controls and
-// anything not hex write nothing and count the attribute as unmapped.
+// QUOT.START@CODE); surrogates, values past U+10FFFF, control
+// characters (below U+0020, and U+007F) and anything not hex write
+// nothing and count the attribute as unmapped. A code point from U+0080
+// to U+009F is the windows-1252 character it stands for, as in all text.
 func TestInlineValueCodepoint(t *testing.T) {
 	prof := head("cp", `{"root": "ACT"}`) + `"rules": [
 		{"match": "P", "as": "block", "kind": "paragraph"},
 		{"match": "QUOT.START", "as": "inline", "value": {"attr": "CODE", "codepoint": "hex"}},
 		{"match": "QUOT.END", "as": "inline", "value": {"attr": "CODE", "codepoint": "hex"}}]}`
 	src := `<ACT><P>He said <QUOT.START CODE="2018"/>yes<QUOT.END CODE="2019"/> and <QUOT.START CODE="0022"/>no<QUOT.END CODE="1F600"/>.</P>` +
-		`<P>Bad <QUOT.START CODE="D800"/>a<QUOT.END CODE="110000"/>b<QUOT.START CODE="000A"/>c<QUOT.END CODE="zz"/>d<QUOT.START CODE=""/>e<QUOT.END CODE="0085"/>.</P></ACT>`
+		`<P>Bad <QUOT.START CODE="D800"/>a<QUOT.END CODE="110000"/>b<QUOT.START CODE="000A"/>c<QUOT.END CODE="zz"/>d<QUOT.START CODE=""/>e<QUOT.END CODE="0085"/>f<QUOT.START CODE="007F"/>.</P></ACT>`
 	doc := extractNoCite(t, prof, src, nil)
-	wantBrief(t, doc, "paragraph:He said ‘yes’ and \"no\U0001F600.\nparagraph:Bad abcde.\n")
+	wantBrief(t, doc, "paragraph:He said ‘yes’ and \"no\U0001F600.\nparagraph:Bad abcde\u2026f.\n")
 	var unmapped string
 	for _, w := range doc.AllWarnings() {
 		if w.Code == WarnUnmappedAttributes {

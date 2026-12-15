@@ -22,11 +22,12 @@ package generic
 
 import (
 	"bytes"
+	"math"
 	"slices"
-	"strings"
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlread"
 )
@@ -67,8 +68,9 @@ const (
 type Out struct {
 	Part   *gofastcore.Part
 	Budget *gofastcore.TextBudget
-	// Clean collects the count of removed control characters.
-	Clean Builder
+	// Cleaned keeps what cleaning did to the strings made of the file's
+	// text.
+	Cleaned Cleaned
 	// Stopped is set when the text budget is spent; StoppedAt is the
 	// offset reading had reached.
 	Stopped   bool
@@ -161,18 +163,32 @@ func (o *Out) TableCut(t *gofastcore.Table, dropped bool) {
 // text being read would pass it (Full).
 func (o *Out) Spent() bool { return o.Stopped || o.Full }
 
-// Fit returns t, or as much of it as a text of n bytes being built may
-// take, held more bytes waiting to be written besides, within what the
-// budget has left (with a block's cost and its element path). When t is
-// cut, Full is set: the text ends there and reading stops.
-func (o *Out) Fit(t []byte, n, held int) []byte {
-	room := o.Budget.Left() - int64(held) - gofastcore.BlockCost - MaxPathBytes - int64(n)
-	if int64(len(t)) <= room {
-		return t
-	}
-	o.Full = true
-	return t[:len(charset.CutUTF8(t, int(max(room, 0))))]
+// NewOut returns an Out that writes blocks to part within budget.
+func NewOut(part *gofastcore.Part, budget *gofastcore.TextBudget) *Out {
+	return &Out{Part: part, Budget: budget,
+		Cleaned: Cleaned{room: min(max(budget.Left(), minCleanedRoom), maxCleanedRoom)}}
 }
+
+// Write appends t to the text b of a block being built, or as much of it
+// as the text may take, held more bytes waiting to be written besides,
+// within what the budget has left (with a block's cost and its element
+// path). When t is cut, Full is set: the text ends there and reading
+// stops.
+func (o *Out) Write(b *Builder, t []byte, preserve bool, held int) {
+	if b.AppendWithin(t, preserve, o.Room(b, held)) {
+		o.Full = true
+	}
+}
+
+// Room is how many more bytes Write lets b take.
+func (o *Out) Room(b *Builder, held int) int {
+	room := o.Budget.Left() - int64(held) - gofastcore.BlockCost - MaxPathBytes - int64(b.Len())
+	return int(min(max(room, 0), math.MaxInt))
+}
+
+// Text returns the text b holds, as its String does, with what cleaning
+// counted in it noted (Cleaned).
+func (o *Out) Text(b *Builder) string { return o.Cleaned.Note(b.String(), b.Counts()) }
 
 // Append appends b to the part, its cost already taken. The first block
 // of the document gives the part Hint blocks of room. A part that is full
@@ -467,7 +483,7 @@ func (g *Generic) Text(r *xmlread.Reader, t []byte, start, end int64) {
 		g.becomeText(d, start)
 	}
 	// The block is whole however long, within the text budget.
-	g.b.Append(g.out.Fit(t, g.b.Len(), g.held()), preserve)
+	g.out.Write(&g.b, t, preserve, g.held())
 }
 
 func spaceOnly(t []byte) bool {
@@ -509,6 +525,7 @@ func (g *Generic) becomeText(d int, at int64) {
 				g.b.Space()
 			}
 			g.b.Append([]byte(it.Text), true)
+			g.b.Count(g.out.Cleaned.Take(it.Text))
 			if fl[i].trail {
 				g.b.Space()
 			}
@@ -560,7 +577,7 @@ func (g *Generic) queueEmptied() {
 func (g *Generic) emitOwner(end int64) {
 	f := g.frameAt(g.owner)
 	lead, trail := g.b.Lead(), g.b.Trail()
-	if text := g.b.String(); text != "" {
+	if text := g.out.Text(&g.b); text != "" {
 		it := item{block: g.paragraph(f, text, end), flags: flags{para: true, lead: lead, trail: trail}}
 		if f.el != nil {
 			it.elem, it.path = true, g.path(g.owner)
@@ -596,9 +613,9 @@ func (g *Generic) Comment(r *xmlread.Reader, t []byte, final bool, start, end in
 		g.cb.Reset()
 	}
 	// The comment is whole however long, within the text budget.
-	g.cb.Append(g.out.Fit(t, g.cb.Len(), g.held()+g.b.Len()), true)
+	g.out.Write(&g.cb, t, true, g.held()+g.b.Len())
 	if final {
-		g.comment(g.cb.String(), end)
+		g.comment(g.out.Text(&g.cb), end)
 		g.cb.Reset()
 		g.inCom = false
 	}
@@ -700,7 +717,7 @@ func (g *Generic) flush(force bool) {
 // everything is written out.
 func (g *Generic) Finish(end int64) {
 	if g.inCom {
-		g.comment(g.cb.String(), end)
+		g.comment(g.out.Text(&g.cb), end)
 		g.inCom = false
 	}
 	if g.owner >= 0 {
@@ -755,7 +772,7 @@ func (g *Generic) pathOf(d int) string {
 	g.scratch = buf
 	p, ok := g.paths[string(buf)]
 	if !ok {
-		p = CleanName(string(buf), &g.out.Clean)
+		p = CleanName(string(buf))
 		if len(g.paths) < 16384 {
 			g.paths[string(buf)] = p
 		}
@@ -779,12 +796,14 @@ func (g *Generic) anchorOf(e *xmlread.Element) string {
 	if !ok {
 		return ""
 	}
-	v = strings.TrimSpace(v)
-	if len(v) > MaxValueBytes {
-		v = cutString(v, MaxValueBytes)
+	v, n, cut := CleanValue(clean.TrimSpace(v), MaxValueBytes)
+	if cut {
 		g.out.ValuesCut++
 	}
-	return CleanName(v, &g.out.Clean)
+	if !g.opts.NoAttributes {
+		return v // the attribute's note has the same text, counted there
+	}
+	return g.out.Cleaned.Note(v, n)
 }
 
 // Skipped reports whether an attribute is not a note: a namespace
@@ -795,7 +814,7 @@ func Skipped(e *xmlread.Element, a *xmlread.Attr) bool {
 	case xmlscan.XMLNSNamespace:
 		return true
 	case xmlscan.XMLNamespace:
-		return a.Local == "space" || a.Local == "lang" && e.Depth == 1 && len(strings.TrimSpace(a.Value)) <= MaxLangBytes
+		return a.Local == "space" || a.Local == "lang" && e.Depth == 1 && len(clean.TrimSpace(a.Value)) <= MaxLangBytes
 	case xmlread.NamespaceXSI:
 		return e.Depth == 1 && (a.Local == "schemaLocation" || a.Local == "noNamespaceSchemaLocation")
 	}
@@ -815,15 +834,11 @@ func (g *Generic) attrNotes(d int, dst []gofastcore.Block) []gofastcore.Block {
 		if a.Value == "" || Skipped(e, a) {
 			continue
 		}
-		v := a.Value
-		if len(v) > MaxValueBytes {
-			v = cutString(v, MaxValueBytes)
+		text, n, cut := Clean(a.Value, MaxValueBytes, &tmp)
+		if cut {
 			g.out.ValuesCut++
 		}
-		text := Clean(v, false, &tmp)
-		g.out.Clean.Removed += tmp.Removed
-		tmp.Removed = 0
-		if text == "" {
+		if text = g.out.Cleaned.Note(text, n); text == "" {
 			continue
 		}
 		name := a.Name
@@ -833,14 +848,8 @@ func (g *Generic) attrNotes(d int, dst []gofastcore.Block) []gofastcore.Block {
 		}
 		dst = append(dst, gofastcore.Block{Kind: gofastcore.KindNote, Origin: gofastcore.OriginInferred, Text: text,
 			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute,
-				AttrAttribute: CleanName(name, &g.out.Clean)},
+				AttrAttribute: CleanName(name)},
 			Loc: gofastcore.Location{Offset: e.Start, Length: e.End - e.Start, Element: g.path(d)}})
 	}
 	return dst
-}
-
-// Counts returns the control characters removed in
-// all the text made.
-func (g *Generic) Counts() (controls int) {
-	return g.b.Removed + g.cb.Removed + g.out.Clean.Removed
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-xml/internal/generic"
 	"github.com/go-fast-docs/go-fast-xml/internal/profile"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlread"
@@ -583,7 +584,7 @@ func (e *Engine) calsTable() *table {
 // calsStart reads an element of the CALS model. It reports false for an
 // element that is not one, which is read by its own rule.
 func (e *Engine) calsStart(t *table, f *frame, el *xmlread.Element) bool {
-	attr := func(n string) string { v, _ := el.Attr("", n); return strings.TrimSpace(v) }
+	attr := func(n string) string { v, _ := el.Attr("", n); return clean.TrimSpace(v) }
 	switch el.Local {
 	case "tgroup":
 		t.colnames, t.spans, t.nextCol = map[string]int{}, map[string][2]int{}, 0
@@ -665,7 +666,7 @@ func (e *Engine) calsEnd(f *frame, start, end int64) {
 	case "entry":
 		if f.sink != nil {
 			s := e.closeSink(f)
-			t.endCell(s.b.String(), s.href)
+			t.endCell(e.out.Text(&s.b), s.href)
 			e.afterTable(s, f)
 			e.putSink(s)
 		}

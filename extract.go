@@ -20,9 +20,11 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-xml/internal/engine"
 	"github.com/go-fast-docs/go-fast-xml/internal/generic"
+	"github.com/go-fast-docs/go-fast-xml/internal/warn"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlenc"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlread"
 )
@@ -205,7 +207,7 @@ func (e *Extractor) charset() (enc charset.Encoding, given bool, ignored string)
 	}
 	enc, ok := charset.Lookup(e.Charset)
 	if !ok {
-		return enc, false, generic.CleanName(generic.CutString(strings.TrimSpace(e.Charset), 64), new(generic.Builder))
+		return enc, false, generic.CleanName(generic.CutString(clean.TrimSpace(e.Charset), 64))
 	}
 	return enc, true, ""
 }
@@ -384,8 +386,8 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	doc := gofastcore.New("xml")
 	doc.Source.Name, doc.Source.Size, doc.Source.MIME = o.Name, size, "application/xml"
 	part := &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
-	out = &generic.Out{Part: part, Budget: text, Hint: generic.BlocksHint(size), UTF8: enc.UTF8,
-		Size: size, Pos: rd.Offset, Scanner: rd.Scanner()}
+	out = generic.NewOut(part, text)
+	out.Hint, out.UTF8, out.Size, out.Pos, out.Scanner = generic.BlocksHint(size), enc.UTF8, size, rd.Offset, rd.Scanner()
 	g := generic.New(out, generic.Options{NoAttributes: e.Attributes == AttributesNone})
 	d := &dispatch{x: e, out: out, g: g, h: g, forced: forced, none: none,
 		opts: engineOptions(&o)}
@@ -480,13 +482,12 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if d.eng != nil {
 		d.eng.PartWarnings(last)
 		engineWarnings(last, d.eng)
-		children(doc, d.eng)
 		if childCut > 0 {
 			last.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 				gofastcore.DecodeLimitMessage(plural(childCut, "embedded document was", "embedded documents were")+" not handed to the child extractor and kept in the body"))
 		}
 	}
-	partWarnings(last, d, out, rep, enc, dec, stats, runErr, at, size)
+	partWarnings(last, out, rep, enc, dec, stats, runErr, at, size)
 	textWarnings(parts, last, d.eng)
 	for _, p := range parts {
 		if p.Kind == gofastcore.PartStored && o.Parts != (gofastcore.PartRange{}) {
@@ -500,9 +501,18 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 				fmt.Sprintf("the document has more parts than Limits.MaxParts (%d); the parts after part %d were left out", maxParts, doc.Parts[len(doc.Parts)-1].Number))
 			continue
 		}
+		n := cleanedPart(p, &out.Cleaned, d.eng)
+		if p == last {
+			n.Add(out.Cleaned.Rest)
+		}
+		warn.Cleaned(p.Warn, n, "")
 		p.Finish()
 		doc.Parts = append(doc.Parts, *p)
 	}
+	if d.eng != nil {
+		children(doc, d.eng)
+	}
+	warn.Cleaned(doc.Warn, cleanedMetadata(&doc.Metadata, &out.Cleaned, d.eng), "the document's metadata")
 	if len(doc.Parts) == 0 {
 		return nil, fmt.Errorf("gofastxml: the document has %d parts, none selected: %w", len(parts), gofastcore.ErrNoPartsSelected)
 	}
@@ -677,20 +687,22 @@ func children(doc *gofastcore.Document, eng *engine.Engine) {
 var tagBytes = MaxTagBytes
 
 func metadata(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Result, out *generic.Out) {
-	var clean generic.Builder
 	extra := map[string]string{}
+	value := func(v string) string {
+		v, n, cut := generic.CleanValue(clean.TrimSpace(v), MaxValueBytes)
+		if cut {
+			out.ValuesCut++
+		}
+		return out.Cleaned.Note(v, n)
+	}
 	set := func(k, v string) {
-		if v = strings.TrimSpace(v); v != "" {
-			if len(v) > MaxValueBytes {
-				v = generic.CutString(v, MaxValueBytes)
-				out.ValuesCut++
-			}
-			extra[k] = generic.CleanName(v, &clean)
+		if v = value(v); v != "" {
+			extra[k] = v
 		}
 	}
 	set(ExtraRoot, rep.RootName)
 	set(ExtraRootNamespace, rep.RootURI)
-	set(ExtraSchemaLocation, strings.Join(strings.Fields(rep.SchemaLocation), " "))
+	set(ExtraSchemaLocation, strings.Join(clean.Fields(rep.SchemaLocation), " "))
 	set(ExtraNoNamespaceSchemaLocation, rep.NoNSSchemaLoc)
 	if d := rep.Doctype; d != nil {
 		set(ExtraDoctype, d.Name)
@@ -699,8 +711,8 @@ func metadata(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Result, 
 	}
 	set(ExtraEncoding, enc.Name())
 	doc.Metadata.Extra = extra
-	if lang := strings.TrimSpace(rep.RootLang); lang != "" && len(lang) <= generic.MaxLangBytes {
-		doc.Metadata.Language = generic.CleanName(lang, &clean)
+	if lang := clean.TrimSpace(rep.RootLang); lang != "" && len(lang) <= generic.MaxLangBytes {
+		doc.Metadata.Language = value(lang)
 	}
 }
 
@@ -799,7 +811,7 @@ func docWarnings(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Resul
 	}
 }
 
-func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *generic.Out, rep *xmlread.Report, enc xmlenc.Result, dec *xmlenc.Reader, stats xmlscan.Stats, runErr error, at, size int64) {
+func partWarnings(part *gofastcore.Part, out *generic.Out, rep *xmlread.Report, enc xmlenc.Result, dec *xmlenc.Reader, stats xmlscan.Stats, runErr error, at, size int64) {
 	declare, unread := "the file does not declare", ""
 	if list := unreadDeclarations(rep); list != "" {
 		declare, unread = "the declarations read do not declare", "; declarations not read may declare them ("+list+")"
@@ -813,7 +825,6 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 		part.Warn(gofastcore.SeverityWarning, WarnEntityUndeclared,
 			fmt.Sprintf("%s to entities %s kept in the text as written%s", plural(rep.Undeclared, "reference", "references"), declare, unread))
 	}
-	controls := g.Counts()
 	// One text.unmapped_glyphs for the part, naming each kind (core
 	// v0.2.0: a shared code once per part).
 	var unmapped []string
@@ -825,10 +836,6 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 	}
 	if len(unmapped) > 0 {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs, strings.Join(unmapped, "; "))
-	}
-	if controls > 0 {
-		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved,
-			fmt.Sprintf("%s removed", plural(controls, "control character", "control characters")))
 	}
 	limit := func(msg string) { part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, msg) }
 	// The bounds of the scanner, in one message worded by core
@@ -855,6 +862,40 @@ func partWarnings(part *gofastcore.Part, g interface{ Counts() int }, out *gener
 	case runErr != nil:
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, fmt.Sprintf("reading stopped: %v", runErr))
 	}
+}
+
+// cleanedPart returns what cleaning counted in the text a part given
+// holds: in its blocks, its name, and the names and anchors of the
+// documents that stand in it. Each text is counted once: of one given in
+// the metadata too (a title that is a heading), or in two parts, what is
+// counted is the first part's. Text that is not given (what a limit left
+// out, a row that was dropped, a part not selected) is in no count.
+func cleanedPart(p *gofastcore.Part, c *generic.Cleaned, eng *engine.Engine) clean.Counts {
+	n := c.Part(p)
+	if eng != nil && !c.Empty() {
+		for i, l := range eng.ChildLocs {
+			if l.Part == p.Number {
+				n.Add(c.Take(eng.Children[i].Source.Name))
+				n.Add(c.Take(l.Anchor))
+			}
+		}
+	}
+	return n
+}
+
+// cleanedMetadata returns what cleaning counted in the metadata, less
+// what is counted on a part.
+func cleanedMetadata(m *gofastcore.Metadata, c *generic.Cleaned, eng *engine.Engine) clean.Counts {
+	if c.Empty() {
+		return clean.Counts{}
+	}
+	n := c.Metadata(m)
+	if eng != nil {
+		for k := range m.Extra {
+			n.Add(eng.ExtraCounts(k))
+		}
+	}
+	return n
 }
 
 // stopMessage says, for limit.exceeded, where reading stopped at the
