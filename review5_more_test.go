@@ -287,7 +287,9 @@ func TestReview5PendingNotesBounded(t *testing.T) {
 	}
 }
 
-// Token tests split an element's value once, however many rules test it.
+// Token tests, whose value is split once however many rules test it,
+// match whole tokens. That it is split once is counted in
+// internal/engine (TestTokenTestOnce).
 func TestReview5TokenTestOnce(t *testing.T) {
 	var rules strings.Builder
 	for i := range 50 {
@@ -296,14 +298,6 @@ func TestReview5TokenTestOnce(t *testing.T) {
 	prof := `{"profile":"review5t","format":1,"match":[{"root":"r"}],"rules":[` + rules.String() + `
  {"match":"r","as":"transparent"},{"match":"d","as":"transparent"},
  {"match":"p","as":"block","kind":"paragraph"}]}`
-	doc := func(n int) string {
-		return `<r><d c="` + strings.Repeat("v ", 16*n) + ` t49">` + strings.Repeat("<p/>", n) + `</d></r>`
-	}
-	small := r5Time(t, prof, doc(500))
-	large := r5Time(t, prof, doc(2000))
-	if ratio := float64(large) / float64(small); ratio > 8 {
-		t.Errorf("4x the input takes %.1fx the time (%v vs %v); want about 4x", ratio, large, small)
-	}
 	d := r5Extract(t, prof, `<r><d c="a t49 b"><p>h</p></d><d c="t4"><p>h2</p></d><d c="t499"><p>p</p></d></r>`, nil)
 	got := ""
 	for _, b := range d.Parts[0].Blocks {

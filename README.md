@@ -341,7 +341,7 @@ Part warnings are on the last part, but for the two of cleaning (`text.control_c
 
 ## Errors
 
-`ErrMalformed` (no element, no input or a negative size, or input that cannot be read before an element is: the message has the reader's error, as in go-fast-html, go-fast-email and go-fast-rtf; a failure after an element is `part.failed`, and what was read before it is given), `ErrUnsupported` (UTF-32 or EBCDIC, or a file that is not UTF-8, declares no encoding that is decoded, and whose encoding could not be recognised), `ErrLimitExceeded` (larger than `Limits.MaxInputBytes`), `ErrNoPartsSelected` (`Options.Parts` excludes part 1), and the context's error when it is cancelled.
+`ErrMalformed` (no element, no input or a negative size, or input that cannot be read before an element is; a failure after an element is `part.failed`, and what was read before it is given), `ErrUnsupported` (UTF-32 or EBCDIC, or a file that is not UTF-8, declares no encoding that is decoded, and whose encoding could not be recognised), `ErrLimitExceeded` (larger than `Limits.MaxInputBytes`), `ErrNoPartsSelected` (`Options.Parts` excludes part 1), and the context's error when it is done. When `Extract` fails because its input could not be read, `errors.Is` finds both `ErrMalformed` and the reader's own error; when the context is done, the error is the context's.
 
 ## Limits
 

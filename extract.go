@@ -276,6 +276,10 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 //   - ErrLimitExceeded: the input is larger than Limits.MaxInputBytes.
 //   - ErrNoPartsSelected: Options.Parts does not select part 1.
 //
+// When Extract fails because r could not be read, errors.Is finds both
+// ErrMalformed and r's own error; when ctx is done, the error is the
+// context's.
+//
 // With Options.Images set to ImagesNone a profile makes no image block,
 // and an image's alternative text is kept as a note of type attribute
 // where the image stood, with the image block's location and Display
@@ -317,10 +321,13 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	} else {
 		sample = make([]byte, n)
 		if n, err := r.ReadAt(sample, 0); n < len(sample) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if err == nil {
 				err = io.ErrUnexpectedEOF
 			}
-			return nil, fmt.Errorf("gofastxml: reading the input: %v: %w", err, gofastcore.ErrMalformed)
+			return nil, fmt.Errorf("gofastxml: reading the input: %w: %w", err, gofastcore.ErrMalformed)
 		}
 	}
 	var enc xmlenc.Result
@@ -438,7 +445,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	rep := &rd.Report
 	if rep.Elements == 0 {
 		if runErr != nil {
-			return nil, fmt.Errorf("gofastxml: reading the input: %v: %w", runErr, gofastcore.ErrMalformed)
+			return nil, fmt.Errorf("gofastxml: reading the input: %w: %w", runErr, gofastcore.ErrMalformed)
 		}
 		return nil, fmt.Errorf("gofastxml: the input has no XML element: %w", gofastcore.ErrMalformed)
 	}
