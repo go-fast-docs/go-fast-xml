@@ -143,3 +143,29 @@ func TestChildrenSeparate(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The help of a flag the go-fast commands share is the same sentence in
+// each of them, but for what is the format's own. These are the
+// sentences of the flags this command shares; a change here is a change
+// to make in the other commands.
+func TestSharedFlagHelp(t *testing.T) {
+	var out, errs bytes.Buffer
+	if code := run(context.Background(), []string{"-h"}, &out, &errs); code != 0 {
+		t.Fatalf("status %d: %s", code, errs.String())
+	}
+	help := strings.Join(strings.Fields(errs.String()), " ")
+	for _, want := range []string{
+		"-format string what to print: json, markdown or text (default \"json\")",
+		"-o string write to this file instead of standard output",
+		"-spans report bold, italic and the like, and links, as spans",
+		"-max-input-bytes int size of a file read (0: the default, 4 GiB; -1: no limit)",
+		"-max-decoded-bytes int bytes entity expansion produces and embedded documents hold, in a file and the files embedded in it (0: the default, 1 GiB; -1: no limit)",
+		"-max-text-bytes int bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)",
+		"-quiet say nothing about files that were read; failures are still reported",
+		"-version print the version and exit",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help has no %q", want)
+		}
+	}
+}
