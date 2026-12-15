@@ -117,7 +117,8 @@ func tablesKept(profile string, b []byte, limit int64) ([]*gofastcore.Table, err
 
 // skipRows skips the tests of tables of millions of rows with -short, and
 // under the race detector: it makes them ten times slower, and has
-// nothing to find in them, each table being read on one goroutine.
+// nothing to find in them, each table being read on one goroutine. CI
+// runs them in the step "Test, worst cases", which has neither.
 func skipRows(t *testing.T) {
 	t.Helper()
 	if testing.Short() {
@@ -139,7 +140,8 @@ func skipRows(t *testing.T) {
 //
 // A row made from an empty attribute, or from an empty element read as a
 // name and value, is no row of the table: those rows follow one with
-// text, and are read and measured all the same. It is not run under the race detector (skipRows).
+// text, and are read and measured all the same. It is not run under the
+// race detector (skipRows).
 func TestTextLimitRows(tt *testing.T) {
 	skipRows(tt)
 	for _, f := range rowsFormats() {
