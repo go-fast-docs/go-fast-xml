@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -28,6 +29,9 @@ func (e *timeoutError) Error() string {
 
 func (e *timeoutError) Unwrap() error { return gofastcore.ErrLimitExceeded }
 
+// withTimeout is context.WithTimeout. A test puts another in its place.
+var withTimeout = context.WithTimeout
+
 // startFile starts the clock of one file. It returns the context to read
 // the file with, and a function to call once with the error the reading
 // gave, which stops the clock and returns the file's error: a
@@ -38,10 +42,12 @@ func startFile(ctx context.Context, limit time.Duration) (context.Context, func(
 	if limit == 0 {
 		return ctx, func(err error) error { return err }
 	}
-	fctx, cancel := context.WithTimeout(ctx, limit)
+	fctx, cancel := withTimeout(ctx, limit)
 	return fctx, func(err error) error {
 		defer cancel()
-		if ctx.Err() == nil && fctx.Err() != nil {
+		// A library can see that the deadline has passed a moment before
+		// the context's Err says so.
+		if ctx.Err() == nil && (fctx.Err() != nil || errors.Is(err, context.DeadlineExceeded)) {
 			return &timeoutError{limit}
 		}
 		return err
