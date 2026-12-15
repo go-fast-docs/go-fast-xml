@@ -246,6 +246,7 @@ func (t *table) dropRow() {
 	t.cost, t.ncols, t.header, t.keyRow = t.base.cost, t.base.ncols, t.base.header, t.base.keyRow
 	t.keys = t.keys[:min(len(t.keys), t.base.keys)]
 	t.attrNames = t.attrNames[:min(len(t.attrNames), t.base.attrNames)]
+	t.cells, _ = dropDetails(t.cells, len(t.rows))
 	t.refund(t.cost)
 }
 
