@@ -49,10 +49,6 @@ func c1Said(mapped, replaced int, where string) string {
 	return "warning: " + gofastcore.C1ReadAsWindows1252Message(mapped, replaced, where)
 }
 
-func removedSaid(n int, where string) string {
-	return "info: " + gofastcore.ControlCharactersRemovedMessage(n, where)
-}
-
 // A code point from U+0080 to U+009F in the text is read as the
 // windows-1252 character of its value, and one of the five with none as
 // U+FFFD (go-fast-core's rule for every library), written as itself or as
@@ -254,7 +250,7 @@ func TestC1EmbeddedDocument(t *testing.T) {
 	if len(doc.Children) != 1 || doc.Children[0].Source.Name != "a"+enDash+"b.pdf" {
 		t.Fatalf("children: %s", dump(doc))
 	}
-	if got, want := c1Warnings(doc)[0], c1Said(1, 0, ""); got != want {
+	if got, want := c1Warnings(doc), []string{c1Said(1, 0, "")}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }

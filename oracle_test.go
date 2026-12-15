@@ -9,15 +9,21 @@ import (
 	"unicode"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 )
 
-// noSpace removes all white space, the normalisation both sides of the
-// oracle comparison get.
+// noSpace removes all white space and control characters, the
+// normalisation both sides of the oracle comparison get. A code point
+// from U+0080 to U+009F is neither: both sides have the windows-1252
+// character of its value, or U+FFFD (go-fast-core's rule), in its place.
 func noSpace(s string) string {
 	return strings.Map(func(r rune) rune {
-		// Controls are removed from text by core's convention
-		// (text.control_characters_removed): C1 controls stand for
-		// windows-1252 characters in some DILA decisions.
+		if r >= 0x80 && r <= 0x9F {
+			if c, ok := charset.C1(r); ok {
+				return c
+			}
+			return unicode.ReplacementChar
+		}
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
 			return -1
 		}
