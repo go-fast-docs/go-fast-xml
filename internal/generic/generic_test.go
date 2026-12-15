@@ -19,7 +19,7 @@ func run(t *testing.T, src string) (*Generic, *gofastcore.Part) {
 // runWith reads src with the generic consumer under limits.
 func runWith(t *testing.T, src string, limits gofastcore.Limits) (*Generic, *gofastcore.Part) {
 	t.Helper()
-	ctx, budget := gofastcore.WithTextBudget(context.Background(), limits)
+	ctx, budget := gofastcore.WithTextBudgetFor(context.Background(), limits, 0)
 	defer budget.Close()
 	part := &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
 	g := New(&Out{Part: part, Budget: budget}, Options{})

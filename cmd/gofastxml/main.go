@@ -53,7 +53,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		attributes = flags.Bool("attributes", true, "make a note of each attribute value at its element's place; -attributes=false leaves them out (for data-style XML)")
 		maxInput   = flags.Int64("max-input-bytes", 0, "size of a file read (0: the default, 4 GiB; -1: no limit)")
 		maxBytes   = flags.Int64("max-decoded-bytes", 0, "bytes entity expansion produces and embedded documents hold, in a file and the files embedded in it (0: the default, 1 GiB; -1: no limit); entity expansion never more than 1 MiB plus 8 times the file")
-		maxText    = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
+		maxText    = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB and 8 times the size of the file; -1: no limit)")
 		timeout    = flags.Duration("timeout", defaultTimeout, timeoutHelp)
 		quiet      = flags.Bool("quiet", false, "say nothing about files that were read; failures are still reported")
 		version    = flags.Bool("version", false, "print the version and exit")
@@ -183,7 +183,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(inputs) == 1 {
 		jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
 	}
-	var buf []byte // see jsonBufferLimit
 
 	written := 0
 	for _, path := range inputs {
@@ -202,7 +201,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			continue
 		}
 		if !*quiet {
-			if note := doc.Remarks(); note != "" {
+			if note := doc.Remarks("-max-decoded-bytes", "-max-text-bytes"); note != "" {
 				fmt.Fprintf(stderr, "%s: %s\n", path, note)
 			}
 		}
@@ -222,13 +221,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				if len(docs) > 1 {
 					o = nil // one line per document
 				}
-				buf, err = d.AppendJSON(buf[:0], o)
-				if err == nil {
-					buf = append(buf, '\n')
-					_, err = w.Write(buf)
-				}
-				if cap(buf) > jsonBufferLimit {
-					buf = nil
+				if err = d.WriteJSON(w, o); err == nil {
+					err = w.WriteByte('\n')
 				}
 			case "markdown":
 				if i > 0 {
@@ -296,13 +290,6 @@ func draftProfile(ctx context.Context, schema, output string, quiet bool, stdout
 	}
 	return 0
 }
-
-// jsonBufferLimit is the largest JSON buffer kept from one document to
-// the next. Each goroutine that writes JSON appends a document's JSON to a
-// buffer of its own, reused for every document it writes; a buffer larger
-// than this after a document is dropped, so that one huge document does
-// not hold its memory for the rest of the run.
-const jsonBufferLimit = 64 << 20 // 64 MiB
 
 // moduleVersion is the version this command was built from.
 func moduleVersion() string {
