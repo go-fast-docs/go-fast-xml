@@ -86,7 +86,7 @@ const (
 
 // Warning codes of this library. Of the codes shared by all go-fast
 // libraries it raises text.unmapped_glyphs, text.control_characters_removed,
-// text.encoding_detected, input.repaired, input.unread_content,
+// text.c1_read_as_windows_1252, text.encoding_detected, input.repaired, input.unread_content,
 // input.external_reference, limit.exceeded, part.no_text and, with a
 // profile, part.image_only (textWarnings) and
 // structure.heading_level_clamped. Profile reading adds
@@ -262,9 +262,13 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 }
 
 // Extract reads size bytes from r and returns the document: one part of
-// kind body, number 1. An error wraps one of the gofastcore errors:
+// kind body, number 1. An error wraps one of the gofastcore errors, but
+// for the context's own and that of a Profile that names none:
 //
-//   - ErrMalformed: the input has no element, or size is negative.
+//   - ErrMalformed: the input has no element, there is no input to read
+//     or its size is negative, or reading it failed before an element was
+//     read (the message has the reader's error; a failure after one is
+//     part.failed, with what was read before it).
 //   - ErrUnsupported: the input is in an encoding this library does not
 //     read: UTF-32 or EBCDIC, or, with none declared or one declared that
 //     is not decoded here, and the bytes not UTF-8, one that could not be
@@ -316,7 +320,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 			if err == nil {
 				err = io.ErrUnexpectedEOF
 			}
-			return nil, fmt.Errorf("gofastxml: reading the input: %w", err)
+			return nil, fmt.Errorf("gofastxml: reading the input: %v: %w", err, gofastcore.ErrMalformed)
 		}
 	}
 	var enc xmlenc.Result
@@ -434,7 +438,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	rep := &rd.Report
 	if rep.Elements == 0 {
 		if runErr != nil {
-			return nil, fmt.Errorf("gofastxml: reading the input: %w", runErr)
+			return nil, fmt.Errorf("gofastxml: reading the input: %v: %w", runErr, gofastcore.ErrMalformed)
 		}
 		return nil, fmt.Errorf("gofastxml: the input has no XML element: %w", gofastcore.ErrMalformed)
 	}
