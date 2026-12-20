@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.19.0 (2026-12-20)
+
+- **Pins go-fast-core v0.12.1 (from v0.10.0)**: `gofastxml` takes its shared flags for formatting (README; go-fast-core's README, Inline Markdown and Commands).
+  - **Markdown has the formatting and the links of the document: `-spans` is on for it, and `-emphasis` with it.** `-emphasis=false` leaves out bold, italic and the like and keeps the links; `-spans=false` leaves out the links of text too, and gives the text as it was but for pictures and the end of a heading like `Code #`, now `Code \#`. No option brings back two things: the line of a picture with no address of the web was `![](its ID)`, a link that led nowhere, and is `<!-- image -->` with the alternative text on the next line, as a link where the picture stands in one; and a link to a script (`javascript:`, `vbscript:`, `data:`), which `-spans` wrote, is its text alone. The Markdown a Go program gets has the formatting when it sets `Options.Spans`, and the escapes in any case; `RenderOptions.NoEmphasis` leaves both out.
+  - The Markdown of the 9,335 development files grows by 4.1%. JSON (but for `schema_version`, 0.5) and text are the same byte for byte.
+  - The command has no `-images`, as before: an XML document names its pictures and holds none.
+  - New `TestFormatting` in the command.
+- **Pins go-fast-html v0.18.0 (from v0.17.0)**, which the command uses to read HTML children: such a child is read as that release reads it (its changelog). The library does not use it.
+
 ## v0.18.0 (2026-12-16)
 
 - **Pins go-fast-core v0.8.0 (from v0.7.1): Markdown and text change as core's renderers do, and the JSON does not.** What `Markdown()` and `Text()` write is core's, and v0.8.0 changes it (its CHANGELOG): a list item nested in another is written under its parent's text, at the column where that text begins, where it was 4 spaces in for each level (CORE-R8); a footnote is a paragraph that begins with its escaped marker, `\[^1]: text` (CORE-R3); a `<` that may start an HTML block and a `[` that may start a link definition are escaped at the start of a line (CORE-R2); with `-loc-markers`, a value holding `--` is quoted (CORE-R14). No test or golden file of this library expected the old Markdown: none changed.
