@@ -157,7 +157,8 @@ func TestSharedFlagHelp(t *testing.T) {
 	for _, want := range []string{
 		"-format string what to print: json, markdown or text (default \"json\")",
 		"-o string write to this file instead of standard output",
-		"-spans report bold, italic and the like, and links, as spans",
+		"-spans report bold, italic and the like, and links, as spans (in Markdown, which writes them, on unless -spans=false is given)",
+		"-emphasis in Markdown, write what is bold, italic, struck out, code, superscript or subscript as such, and escape the characters of the text that would be read as markup within a line; -emphasis=false leaves both out and keeps the links (default true)",
 		"-max-input-bytes int size of a file read (0: the default, 4 GiB; -1: no limit)",
 		"-max-decoded-bytes int bytes entity expansion produces and embedded documents hold, in a file and the files embedded in it (0: the default, 1 GiB; -1: no limit)",
 		"-max-text-bytes int bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB and 8 times the size of the file; -1: no limit)",
