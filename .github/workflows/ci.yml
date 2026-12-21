@@ -46,7 +46,7 @@ jobs:
       matrix:
         # A pull request runs Linux and Windows; a push to main (a merge)
         # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # for a Windows runner. macOS runs in macos-tests.yml, which macos.yml starts weekly and when
         # started by hand: ci-ok does not wait for it.
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
         go: ['1.26', 'stable']
