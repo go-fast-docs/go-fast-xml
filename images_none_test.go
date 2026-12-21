@@ -33,13 +33,20 @@ func altNotes(bs []gofastcore.Block) []gofastcore.Block {
 // out, and no other difference; and each part has the same warnings, as
 // what is said of a part (part.image_only for one of pictures alone)
 // does not depend on the option, but for what cleaning did to the text
-// of a part with an image: the image's own (its address) is not given,
-// and so not counted. It returns the first difference, or
-// "".
+// of a document with an image: the image's own (its address) is not
+// given, and so not counted; and a string given in two places is counted
+// once, in the part where it is first (generic.Cleaned), so that one
+// which is the image's address and also a note of a later part is counted
+// in the image's part with images and in the later part without (found by
+// FuzzProfile: the address of a link, with a control character, around
+// an image and kept as a note two parts on). It returns the first
+// difference, or "".
 func imagesNoneDiffers(on, none *gofastcore.Document) string {
 	if len(on.Parts) != len(none.Parts) {
 		return fmt.Sprintf("%d parts with images, %d without", len(on.Parts), len(none.Parts))
 	}
+	image := func(b gofastcore.Block) bool { return b.Kind == gofastcore.KindImage }
+	pictured := slices.ContainsFunc(on.Parts, func(p gofastcore.Part) bool { return slices.ContainsFunc(p.Blocks, image) })
 	for pi := range on.Parts {
 		var want []gofastcore.Block
 		for _, b := range on.Parts[pi].Blocks {
@@ -48,9 +55,8 @@ func imagesNoneDiffers(on, none *gofastcore.Document) string {
 			}
 			want = append(want, b)
 		}
-		image := func(b gofastcore.Block) bool { return b.Kind == gofastcore.KindImage }
 		said := func(p *gofastcore.Part) []gofastcore.Warning {
-			if !slices.ContainsFunc(on.Parts[pi].Blocks, image) {
+			if !pictured {
 				return p.Warnings
 			}
 			return slices.DeleteFunc(slices.Clone(p.Warnings), func(w gofastcore.Warning) bool {
