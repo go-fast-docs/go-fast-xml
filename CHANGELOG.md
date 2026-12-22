@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.20.0 (2026-12-22)
+
+- **The command writes HTML**: `-format html`, a page for one document and one page of all for several. It has what the Markdown has,
+  and merged cells, underlining, the numbers of a list and the places that links lead to (go-fast-core's README, HTML).
+  `-fragment` writes an `<article>` in place of a page.
+- go-fast-core is v0.14.0.
+
 ## v0.19.0 (2026-12-20)
 
 - **Pins go-fast-core v0.12.1 (from v0.10.0)**: `gofastxml` takes its shared flags for formatting (README; go-fast-core's README, Inline Markdown and Commands).
