@@ -390,6 +390,9 @@ type Engine struct {
 	usedBy bool // the first part was started by a part rule
 
 	frames []frame
+	// listed: the table of the values "listed" rules have read since it
+	// was last written (see list).
+	listed *table
 	attrs  []xmlread.Attr // the element being started
 	// cleaned: the values of attrs that cleaning counted something in,
 	// cleaned: an attribute several rules read is one text.
@@ -834,6 +837,13 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		}
 	} else {
 		e.flushStray()
+		if e.listed != nil && rule.As == profile.AsSection && rule.Listed {
+			// What the feed says of itself goes before its first item.
+			e.within = len(e.frames) - 1
+			e.flushListed(p)
+			e.within = 0
+			f.partAt, f.idxAt = e.out.Part, len(e.out.Part.Blocks) // the table is not the item's
+		}
 	}
 	e.startRule(f, el)
 }
@@ -2563,6 +2573,9 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 	if f.suspended || f.outOfLine {
 		e.cur = f.resume
 	}
+	if e.listed != nil && f.rule != nil && f.rule.As == profile.AsSection && f.rule.Listed {
+		e.flushListed(f)
+	}
 	if len(f.waiting) > 0 && !f.secFirst.ok() && f.rule != nil && f.rule.As == profile.AsSection {
 		e.flushWaiting(f)
 	}
@@ -2779,6 +2792,7 @@ func (e *Engine) endCapture(f *frame, end int64) blockRef {
 			o.waiting = append(o.waiting, waitVal{text: v, rule: f.capRule, start: f.start, end: end})
 		}
 		e.fill(o, f.capture, v)
+		e.listCaptured(f, f.captureOf, v, end)
 		if o.rule != nil && o.rule.HeadingAnchor && f.capture.use == useAnchor && v != "" {
 			// The child the section's anchor is read from is its
 			// heading too (a PubMed record's PMID), where it stands.
@@ -3200,6 +3214,14 @@ func (e *Engine) metadata(f *frame, v string, end int64) (heading blockRef) {
 	if v == "" {
 		return
 	}
+	if r.Listed {
+		switch {
+		case r.Value == nil:
+			e.list("", v, f.start, end)
+		case r.Value.Child == nil && r.Value.Attr.Local != "":
+			e.list(r.Value.Attr.Local, v, f.start, end)
+		}
+	}
 	m := &e.Meta
 	switch r.Field {
 	// A field that holds one value takes the first; the others go to
@@ -3350,6 +3372,7 @@ func (e *Engine) Finish(end int64) {
 	}
 	e.flushStray()
 	e.flushLabel()
+	e.flushListed(nil)
 	e.flushExtra()
 	e.picturesAlone()
 	e.altNotes(true)

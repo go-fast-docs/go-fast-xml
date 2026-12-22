@@ -33,11 +33,18 @@ built-in profile's selector names these roots.
 | `itunes:image@href`, `media:thumbnail@url` | image blocks |
 | `channel/items/rdf:Seq/rdf:li@rdf:resource` (RSS 1.0) | attribute notes, `feed.field=items` |
 
+Every value in this table that goes to the metadata, but the title, is
+also a row of a table of names and values before the first item (a value
+that comes after an item is in the table of the end of the feed): `link`,
+`lastBuildDate`, `owner/email`, `category/@text`, cited at its element.
+Atom `generator@uri` and `@version` are in `Extra` alone.
+
 ## Items and entries
 
 | Element | Model |
 |---|---|
-| `item`, `entry` | a section; anchor `guid` (RSS 2.0), `rdf:about` (RSS 1.0), Atom `id`: every block of the item carries it as `Attrs["anchor_parent"]` (also those made before a late `guid`). An item that makes no block (only a `link`, a `guid`, an `rdf:about`) writes what it read for its heading and anchor as the blocks their elements' rules make (`link`, `guid` paragraphs), an attribute's value as an attribute note |
+| `item`, `entry` | a section; anchor `guid` (RSS 2.0), `rdf:about` (RSS 1.0), Atom `id`: every block of the item carries it as `Attrs["anchor_parent"]` (also those made before a late `guid`). An item that makes no block and lists no value (only an `rdf:about`) writes it as an attribute note |
+| the values on the heading, below, read from child elements; `uri` and `email` of an Atom `author` or `contributor` | also rows of a table of names and values at the item's end: `pubDate`, `link`, `guid`, `updated`, `author/email`, each cited at its element. Attributes (`guid@isPermaLink`) are on the heading alone |
 | `item/title`, `entry/title` | a level-2 heading; RSS titles as written. An Atom title of type `html` or `xhtml` is a heading holding the text as written (for `xhtml`, its text content) with `Attrs["media_type"]`; no child is made for a title |
 | on the heading | `feed.link`, `feed.published` (`pubDate`, Atom `published`), `feed.updated`, `feed.date` (`dc:date`), `feed.guid_is_permalink`, `feed.itunes_duration`, `_episode`, `_season`, `_episode_type`, `_explicit`, `_block`, `feed.georss_point`, `feed.geo_lat`, `feed.geo_long` (the first of each; a second is read by the rule below), and `children` |
 | `description`, `content:encoded`, `itunes:summary`, `dc:description`, `media:description` | `when: markup`: a child document (`text/html`), else a paragraph; `media:description type="html"` is always a child |
@@ -77,7 +84,7 @@ text as inferred paragraphs, attributes as notes, counted in
 ## Dev set (76 files)
 
 Without a child extractor: 0 errors, 0 Validate failures; blocks:
-heading 5,844, image 1,258, list_item 2,057, note 7,128, paragraph 28,843;
+heading 5,844, image 1,258, list_item 2,057, note 7,128, paragraph 28,843, table 5,865;
 children listed: `text/html` 3,279, `application/xhtml+xml` 1; elements
 kept as paragraphs by `when: markup` 4,468 (counted by element name at the
 block's offset). With a child extractor, the same 3,280 children are
@@ -90,14 +97,16 @@ among them), arXiv `announce_type` (446), legislation.gov.uk `facetYear`
 text in order, with each child's text at its place, is the file's
 character data in order, apart from the listed metadata and attribute
 values; (b) every block's text is in the file at its offsets, a fallback
-paragraph's in full (the source unescaped). One file is cut off in an
+paragraph's in full (the source unescaped); (c) every row of a table of
+names and values is cited at an element of that name that holds the
+value. One file is cut off in an
 item (`unexpected EOF` for `encoding/xml`): (a) compares its text up to
 there.
 
 ## Held-out set (25 files)
 
 0 errors, 0 Validate failures; 24 read with `feed`, 1 not. Without a child extractor: heading 2,895, image
-1,772, note 12,367, paragraph 19,282; `text/html` children 4,762. With
+1,772, note 12,367, paragraph 19,282, table 2,895; `text/html` children 4,762. With
 one, all 4,762 are extracted and paragraphs fall to 14,520. Unmapped
 elements: 6,570.
 

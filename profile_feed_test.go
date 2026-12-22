@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"path/filepath"
@@ -114,6 +115,9 @@ func feedText(doc *gofastcore.Document) string {
 			continue
 		}
 		for _, x := range p.Blocks {
+			if x.Kind == gofastcore.KindTable {
+				continue // the values listed: feedRows
+			}
 			for len(kids) > 0 && kids[0].off < x.Loc.Offset {
 				b.WriteString(kids[0].text)
 				kids = kids[1:]
@@ -195,12 +199,47 @@ var feedNotWellFormed = map[string]string{
 	"feeds-danluu.xml": "unexpected EOF",
 }
 
+// feedRows checks that each row of names and values is cited at an element
+// of that name, which holds the value (or has it as the attribute named).
+func feedRows(data []byte, doc *gofastcore.Document) (rows int, bad string) {
+	for _, p := range doc.Parts {
+		for _, b := range p.Blocks {
+			if b.Table == nil {
+				continue
+			}
+			if len(b.Table.RowLocs) != len(b.Table.Rows) {
+				return rows, fmt.Sprintf("%d rows, %d places", len(b.Table.Rows), len(b.Table.RowLocs))
+			}
+			for i, row := range b.Table.Rows {
+				rows++
+				l := b.Table.RowLocs[i]
+				if l.Offset < 0 || l.Offset+l.Length > int64(len(data)) {
+					return rows, fmt.Sprintf("row %q cited outside the file", row)
+				}
+				el := string(data[l.Offset : l.Offset+l.Length])
+				name, attr, _ := strings.Cut(row[0], "/@")
+				name = name[strings.LastIndexByte(name, '/')+1:]
+				tag, _, _ := strings.Cut(strings.TrimPrefix(el, "<"), ">")
+				tag = strings.TrimSuffix(strings.Fields(tag + " ")[0], "/")
+				value := charData([]byte(el))
+				if attr != "" {
+					value = html.UnescapeString(el)
+				}
+				if tag[strings.LastIndexByte(tag, ':')+1:] != name || !strings.Contains(noSpace(value), noSpace(row[1])) {
+					return rows, fmt.Sprintf("row %q cited at %q", row, el)
+				}
+			}
+		}
+	}
+	return rows, ""
+}
+
 // TestFeedOracles checks over every dev feed, without a child extractor
 // and with the fake one: (a) the body's text in order, with the text
 // handed to children at their place, is the file's character data in
 // order, apart from feedSkip; (b) every block's text is in the source at
 // its offsets, and the source at each child's parent offsets is its
-// element.
+// element; (c) every row of names and values is at its element.
 func TestFeedOracles(t *testing.T) {
 	dir := jatsCorpusDir("dev", "xml-feeds")
 	if dir == "" {
@@ -243,6 +282,9 @@ func TestFeedOracles(t *testing.T) {
 					i++
 				}
 				t.Errorf("%s (child %v): (a) text differs at byte %d:\n doc:  %q\n file: %q", name, child, i, around(got, i), around(src, i))
+			}
+			if _, bad := feedRows(data, doc); bad != "" {
+				t.Errorf("%s (child %v): (c) %s", name, child, around(bad, 0))
 			}
 			if bad := safeCite(data, doc); bad != "" {
 				t.Errorf("%s (child %v): (b) %s", name, child, around(bad, 0))
