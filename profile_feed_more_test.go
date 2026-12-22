@@ -87,14 +87,8 @@ func fullLines(doc *gofastcore.Document, rows bool) string {
 	return b.String()
 }
 
-func wantFull(t *testing.T, doc *gofastcore.Document, want string) {
-	t.Helper()
-	if got := fullBrief(doc); got != want {
-		t.Errorf("blocks:\n%s\nwant:\n%s", got, want)
-	}
-}
-
-// wantFullFeed is wantFull with the rows of each table.
+// wantFullFeed checks a feed's blocks with all their attributes and the rows of
+// each table.
 func wantFullFeed(t *testing.T, doc *gofastcore.Document, want string) {
 	t.Helper()
 	if got := fullLines(doc, true); got != want {
