@@ -48,7 +48,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("gofastxml", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var (
-		format     = flags.String("format", "json", "what to print: json, markdown or text")
+		format     = flags.String("format", "json", "what to print: json, markdown, html or text")
 		output     = flags.String("o", "", "write to this file instead of standard output")
 		attributes = flags.Bool("attributes", true, "make a note of each attribute value at its element's place; -attributes=false leaves them out (for data-style XML)")
 		maxInput   = flags.Int64("max-input-bytes", 0, "size of a file read (0: the default, 4 GiB; -1: no limit)")
@@ -118,8 +118,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	if *format != "json" && *format != "markdown" && *format != "text" {
-		return fail("unknown format %q: json, markdown or text", *format)
+	if *format != "json" && *format != "markdown" && *format != "html" && *format != "text" {
+		return fail("unknown format %q: json, markdown, html or text", *format)
 	}
 	if *timeout < 0 {
 		return fail("-timeout wants 0 (no limit) or more, not %v", *timeout)
@@ -185,6 +185,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(inputs) == 1 {
 		jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
 	}
+	// HTML: a page for one document, one page of all for several.
+	page := gofastcore.NewHTMLStream(w, render, len(inputs) == 1 && !renderFlags.Separate())
 
 	written := 0
 	for _, path := range inputs {
@@ -226,6 +228,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				if err = d.WriteJSON(w, o); err == nil {
 					err = w.WriteByte('\n')
 				}
+			case "html":
+				name := ""
+				if i == 0 {
+					name = path // an embedded document begins with the line that names it
+				}
+				err = page.Write(d, name)
 			case "markdown":
 				if i > 0 {
 					fmt.Fprintln(w)
@@ -262,6 +270,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		written++
+	}
+	if *format == "html" {
+		err := page.Close()
+		if err == nil {
+			err = w.Flush()
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "gofastxml: %v\n", err)
+			return 1
+		}
 	}
 	return status
 }
