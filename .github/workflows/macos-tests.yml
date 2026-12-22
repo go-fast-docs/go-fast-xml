@@ -1,0 +1,38 @@
+name: macOS tests
+
+# The tests on macOS themselves. macos.yml starts this workflow and
+# watches it, and nothing else does: it has no schedule of its own,
+# because a job that waits for a macOS runner that never comes ends its
+# run as failed, and such a run started by a schedule sends a message
+# that says so. Started by macos.yml it is stopped there instead, and
+# says nothing. To run the tests by hand, start macos.yml (gh workflow
+# run macos.yml), which reports what they say.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (macos-latest, stable)
+    runs-on: macos-latest
+    steps:
+      # Check files out as committed, with LF line ends, as ci.yml does:
+      # the source-hygiene tests and the fixtures depend on exact bytes.
+      - name: Keep line ends as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Vet
+        run: go vet ./...
+
+      # Tests that need the public corpus skip themselves when it is
+      # absent, as here. The large worst cases are skipped with -short
+      # under the race detector; ci.yml runs them on Linux.
+      - name: Test
+        run: go test -race -short ./...
