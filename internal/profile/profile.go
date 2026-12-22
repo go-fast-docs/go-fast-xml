@@ -83,9 +83,9 @@ func (a As) String() string {
 var (
 	common  = []string{"match", "as", "anchor", "attrs", "mark", "display", "extra"}
 	allowed = map[As][]string{
-		AsSection:     append(slices.Clone(common), "heading", "table_header"),
+		AsSection:     append(slices.Clone(common), "heading", "table_header", "listed"),
 		AsHeading:     append(slices.Clone(common), "level", "marker", "duplicate_of", "key"),
-		AsBlock:       append(slices.Clone(common), "kind", "language", "notation", "marker", "value", "duplicate_of", "key", "out_of_line", "split", "with"),
+		AsBlock:       append(slices.Clone(common), "kind", "language", "notation", "marker", "value", "duplicate_of", "key", "out_of_line", "split", "with", "listed"),
 		AsList:        append(slices.Clone(common), "ordered", "split"),
 		AsItem:        append(slices.Clone(common), "marker", "value"),
 		AsTable:       append(slices.Clone(common), "model", "header", "one_row", "rest", "pairs", "pairs_empty", "rest_table"),
@@ -95,10 +95,10 @@ var (
 		AsLabel:       {"match", "as"},
 		AsImage:       append(slices.Clone(common), "id", "alt"),
 		AsNote:        append(slices.Clone(common), "type", "value", "out_of_line", "split"),
-		AsMetadata:    {"match", "as", "field", "key", "value", "also_heading", "join", "extra"},
+		AsMetadata:    {"match", "as", "field", "key", "value", "also_heading", "join", "extra", "listed"},
 		AsPart:        append(slices.Clone(common), "kind", "name"),
 		AsStored:      {"match", "as", "kind", "extra"},
-		AsTransparent: append(slices.Clone(common), "split"),
+		AsTransparent: append(slices.Clone(common), "split", "listed"),
 		AsSkip:        {"match", "as"},
 		AsBreak:       {"match", "as"},
 		AsDocument:    append(slices.Clone(common), "media_type", "when", "encoding", "name"),
@@ -205,6 +205,10 @@ type Rule struct {
 	Key         string
 	Join        string
 	AlsoHeading int
+	// Listed: what the rule reads for metadata, or from child elements
+	// for a block's attributes and anchor, is also a row of a table of
+	// names and values ("listed").
+	Listed      bool
 	DuplicateOf string
 	OutOfLine   bool // a block or note met inside an open block is a block of its own
 	// Split: met inside an open paragraph-like block, the element ends
@@ -909,6 +913,11 @@ func compileRule(raw json.RawMessage, i int, f *fileJSON, builtin bool) (*Rule, 
 		}
 		if r.Split && r.OutOfLine {
 			return nil, fmt.Errorf("%s: \"split\" and \"out_of_line\" are two ways to read one element; a rule has one", where)
+		}
+	}
+	if v, ok := m["listed"]; ok {
+		if err := json.Unmarshal(v, &r.Listed); err != nil {
+			return nil, fmt.Errorf("%s: \"listed\" must be true or false", where)
 		}
 	}
 	if v, ok := m["also_heading"]; ok {

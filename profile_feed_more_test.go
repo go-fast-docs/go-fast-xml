@@ -33,11 +33,41 @@ func feedString(t *testing.T, src string, got *[]handed) *gofastcore.Document {
 	return doc
 }
 
+// tableRows writes the rows of a table as "  | name | value" lines.
+func tableRows(b *gofastcore.Block) string {
+	if b.Table == nil {
+		return ""
+	}
+	var s strings.Builder
+	for _, row := range b.Table.Rows {
+		s.WriteString("  | " + strings.Join(row, " | ") + "\n")
+	}
+	return s.String()
+}
+
+// wantFeed is wantBrief with the rows of each table.
+func wantFeed(t *testing.T, doc *gofastcore.Document, want string) {
+	t.Helper()
+	var got strings.Builder
+	for _, b := range blocks(doc) {
+		got.WriteString(brief([]gofastcore.Block{b}) + tableRows(&b))
+	}
+	if got.String() != want {
+		t.Errorf("blocks:\n%s\nwant:\n%s", got.String(), want)
+	}
+}
+
 // fullBrief is brief with each block's attrs, sorted, and its anchor.
-func fullBrief(doc *gofastcore.Document) string {
+func fullBrief(doc *gofastcore.Document) string { return fullLines(doc, false) }
+
+// fullLines is fullBrief, with the rows of each table where rows says so.
+func fullLines(doc *gofastcore.Document, rows bool) string {
 	var b strings.Builder
 	for _, x := range blocks(doc) {
 		b.WriteString(brief([]gofastcore.Block{x}))
+		if rows {
+			b.WriteString(tableRows(&x))
+		}
 		attrs := shownAttrs(&x)
 		keys := make([]string, 0, len(attrs))
 		for k := range attrs {
@@ -57,25 +87,33 @@ func fullBrief(doc *gofastcore.Document) string {
 	return b.String()
 }
 
-func wantFull(t *testing.T, doc *gofastcore.Document, want string) {
+// wantFullFeed checks a feed's blocks with all their attributes and the rows of
+// each table.
+func wantFullFeed(t *testing.T, doc *gofastcore.Document, want string) {
 	t.Helper()
-	if got := fullBrief(doc); got != want {
+	if got := fullLines(doc, true); got != want {
 		t.Errorf("blocks:\n%s\nwant:\n%s", got, want)
 	}
 }
 
 func TestFeedRSS091(t *testing.T) {
 	doc, got := feedFixture(t, "rss091.xml", true)
-	wantFull(t, doc, `heading1:Old feed
+	wantFullFeed(t, doc, `heading1:Old feed
 paragraph:A feed of 0.91.
 image:Old feed logo
   feed.height=31
   feed.link=http://example.org/
   feed.width=88
   image=http://example.org/logo.gif
+table:
+  | link | http://example.org/
+  | language | en-gb
+  | copyright | Copyright 2001
 heading2:Café opens
   feed.link=http://example.org/cafe
 paragraph:Coffee & cake.
+table:
+  | link | http://example.org/cafe
 paragraph:Search
   feed.description=Search the site
   feed.field=textInput
@@ -91,7 +129,7 @@ paragraph:Search
 
 func TestFeedRSS1(t *testing.T) {
 	doc, got := feedFixture(t, "rss1.xml", true)
-	wantFull(t, doc, `heading1:RDF feed
+	wantFullFeed(t, doc, `heading1:RDF feed
 paragraph:Site news
 note:https://example.org/a
   attribute=resource
@@ -105,6 +143,10 @@ note:https://example.org/search
   attribute=resource
   feed.field=textinput
   type=attribute
+table:
+  | link | https://example.org/
+  | language | fr
+  | date | 2026-03-02T10:00:00Z
 heading2:First
   anchor_parent=https://example.org/a
   children=1
@@ -114,15 +156,13 @@ paragraph:Ann
   feed.field=dc:creator
 paragraph:Plain words.
   anchor_parent=https://example.org/a
-note:https://example.org/b
+table:
+  | link | https://example.org/a
+  anchor_parent=https://example.org/a
+table:
+  | link | https://example.org/b
   anchor_parent=https://example.org/b
-  attribute=rdf:about
-  element=rdf:RDF/item
   feed.link=https://example.org/b
-  type=attribute
-paragraph:https://example.org/b
-  anchor_parent=https://example.org/b
-  feed.field=link
 paragraph:Search
   feed.description=Search the site
   feed.field=textInput
@@ -140,13 +180,22 @@ paragraph:Search
 
 func TestFeedPodcast(t *testing.T) {
 	doc, got := feedFixture(t, "podcast.xml", true)
-	wantFull(t, doc, `heading1:Pod
+	wantFullFeed(t, doc, `heading1:Pod
 paragraph:Talk about things.
 image:
   image=https://pod.example/art.jpg
 paragraph:Support us
   feed.field=podcast:funding
   feed.url=https://pod.example/give
+table:
+  | link | https://pod.example/
+  | author | Host Name
+  | explicit | false
+  | type | episodic
+  | owner/name | Owner
+  | owner/email | owner@pod.example
+  | category/category/@text | Podcasting
+  | category/@text | Technology
 heading2:Episode 1
   anchor_parent=pod-ep-1
   feed.guid_is_permalink=false
@@ -184,6 +233,13 @@ paragraph:Host Name
   feed.field=podcast:person
   feed.href=https://pod.example/host
   feed.role=host
+table:
+  | guid | pod-ep-1
+  | pubDate | Tue, 03 Mar 2026 08:00:00 +0000
+  | duration | 00:42:10
+  | episode | 1
+  | episodeType | full
+  anchor_parent=pod-ep-1
 `)
 	m := doc.Metadata
 	if len(got) != 1 || got[0].name != "channel/itunes:summary" || got[0].data != "A summary <b>in bold</b>." ||
@@ -283,12 +339,12 @@ func TestDocumentComments(t *testing.T) {
 	}
 	var got []handed
 	doc := read(&got)
-	wantBrief(t, doc, "heading1:T\nparagraph:plain text\nnote:c3\nnote:c4\nparagraph:P\nnote:c5\n")
+	wantFeed(t, doc, "heading1:T\nparagraph:plain text\nnote:c3\nnote:c4\nparagraph:P\nnote:c5\n")
 	if len(got) != 2 || got[0].data != `<p>One<!-- c1 --></p>` || got[1].data != `<div xmlns="http://www.w3.org/1999/xhtml">Two<!-- c2 --></div>` {
 		t.Errorf("handed %q", got)
 	}
 	doc = read(nil)
-	wantBrief(t, doc, "heading1:T\nparagraph:<p>One</p>\nnote:c1\nparagraph:Two\nnote:c2\nparagraph:plain text\nnote:c3\nnote:c4\nparagraph:P\nnote:c5\n")
+	wantFeed(t, doc, "heading1:T\nparagraph:<p>One</p>\nnote:c1\nparagraph:Two\nnote:c2\nparagraph:plain text\nnote:c3\nnote:c4\nparagraph:P\nnote:c5\n")
 }
 
 // TestFeedItemWithNoBlock: what an item reads for its first block or its
@@ -302,30 +358,35 @@ func TestFeedItemWithNoBlock(t *testing.T) {
 		`<item><pubDate>Mon, 02 Mar 2026 10:00:00 GMT</pubDate><link>https://example.org/l</link><guid>g-5</guid></item>` +
 		`</channel></rss>`
 	doc := feedString(t, rss, nil)
-	wantBrief(t, doc, "heading1:T\nparagraph:https://example.org/only-link\nnote:false\nparagraph:only-guid\nnote:https://example.org/a.mp3\n"+
-		"paragraph:Mon, 02 Mar 2026 10:00:00 GMT\nparagraph:https://example.org/l\nparagraph:g-5\n")
+	wantFeed(t, doc, "heading1:T\ntable:\n  | link | https://example.org/only-link\ntable:\n  | guid | only-guid\nnote:https://example.org/a.mp3\n"+
+		"table:\n  | pubDate | Mon, 02 Mar 2026 10:00:00 GMT\n  | link | https://example.org/l\n  | guid | g-5\n")
 	bs := blocks(doc)
-	if a := bs[1].Attrs; a["feed.field"] != "link" || a["feed.link"] != "https://example.org/only-link" || a[AttrAnchorParent] != "" {
+	if a := bs[1].Attrs; a["feed.link"] != "https://example.org/only-link" || a[AttrAnchorParent] != "" {
 		t.Errorf("only a link: %v", a)
 	}
-	if a := bs[3].Attrs; a["feed.field"] != "guid" || a[AttrAnchorParent] != "only-guid" {
+	if a := bs[2].Attrs; a[AttrAnchorParent] != "only-guid" || a["feed.guid_is_permalink"] != "false" {
 		t.Errorf("only a guid: %v", a)
 	}
-	if a := bs[2].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteAttribute || a[AttrAttribute] != "isPermaLink" || bs[2].Loc.Element != "rss/channel/item/guid" ||
-		a[AttrAnchorParent] != "only-guid" || a["feed.guid_is_permalink"] != "false" {
-		t.Errorf("isPermaLink: %v", a)
-	}
-	if a := bs[4].Attrs; a["feed.field"] != "enclosure" || a["feed.type"] != "audio/mpeg" {
+	if a := bs[3].Attrs; a["feed.field"] != "enclosure" || a["feed.type"] != "audio/mpeg" {
 		t.Errorf("only an enclosure: %v", a)
 	}
-	if a := bs[5].Attrs; a["feed.field"] != "pubDate" || a["feed.published"] != "Mon, 02 Mar 2026 10:00:00 GMT" || a["feed.link"] != "https://example.org/l" || a[AttrAnchorParent] != "g-5" {
-		t.Errorf("first of three: %v", a)
+	if a := bs[4].Attrs; a["feed.published"] != "Mon, 02 Mar 2026 10:00:00 GMT" || a["feed.link"] != "https://example.org/l" || a[AttrAnchorParent] != "g-5" {
+		t.Errorf("a date, a link and a guid: %v", a)
+	}
+	// Each row is cited at its own element.
+	for i, l := range bs[4].Table.RowLocs {
+		if el := rss[l.Offset : l.Offset+l.Length]; !strings.Contains(el, bs[4].Table.Rows[i][1]) || !strings.HasPrefix(el, "<"+bs[4].Table.Rows[i][0]) {
+			t.Errorf("row %v cited at %q", bs[4].Table.Rows[i], el)
+		}
+	}
+	if len(bs[4].Table.RowLocs) != 3 {
+		t.Errorf("%d places of rows, want 3", len(bs[4].Table.RowLocs))
 	}
 	// RSS 1.0: an item with only its rdf:about.
 	const rdf = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">` +
 		`<channel rdf:about="https://example.org/"><title>R</title></channel><item rdf:about="https://example.org/i1"></item></rdf:RDF>`
 	doc = feedString(t, rdf, nil)
-	wantBrief(t, doc, "heading1:R\nnote:https://example.org/i1\n")
+	wantFeed(t, doc, "heading1:R\nnote:https://example.org/i1\n")
 	if a := blocks(doc)[1].Attrs; a[AttrAttribute] != "rdf:about" || a[AttrAnchorParent] != "https://example.org/i1" {
 		t.Errorf("rdf:about: %v", a)
 	}
