@@ -47,7 +47,7 @@ func TestTimeout(t *testing.T) {
 		code := run(context.Background(), args, &out, &errs)
 		return out.String(), errs.String(), code
 	}
-	for _, format := range []string{"json", "markdown", "text"} {
+	for _, format := range []string{"json", "markdown", "html", "text"} {
 		out, errs, code := command("-quiet", "-timeout", "1ns", "-format", format, a, b)
 		want := ""
 		for _, path := range []string{a, b} {
