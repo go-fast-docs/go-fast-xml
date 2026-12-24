@@ -1,30 +1,26 @@
 name: Nightly
 
 # Every fuzz target of .github/fuzz-targets.txt for 10 minutes, each in a
-# job of its own, on the days the run is due: on Mondays and Thursdays
-# while the code changed since the last scheduled run that passed or in
-# the last four weeks, on the first of the month otherwise
-# (.github/scripts/fuzz-due.sh). The workflow keeps its name and starts
-# every night: its `due` job, of a minute, decides whether the rest runs.
+# job of its own, once a week and only while there is something new to
+# fuzz: on Mondays when the code changed since the last scheduled run that
+# fuzzed it and passed, on the first Monday of the month otherwise
+# (.github/scripts/fuzz-due.sh). The workflow keeps its name from when it
+# ran every night.
 #
-# Until 2026-12-13 a run was due every night the code had changed, with
-# 20 minutes for a target (an hour in go-fast-pdf): about 4,000 runner
-# minutes on a night when every repository of the series ran. Now the
-# code is fuzzed twice a week at most, for half the time. Not once a
-# week: what a target's fuzzing finds (the inputs that reach new code) is
-# kept in the Actions cache, so that each run goes on from where the
-# last stopped, and the cache drops an entry not used for 7 days. A run
-# that failed is fuzzed again on the next day a run is due, not each
-# night.
+# Until 2026-12-24 a run was due twice a week; the series used about
+# 6,600 runner minutes in a week with many changes. The longer fuzzing is
+# done outside GitHub, before a release.
 #
-# A failing input is kept as an artifact for 14 days; it becomes a seed
-# under the package's testdata/fuzz with the fix. The repositories of the
-# series fuzz at different hours, so that their jobs do not wait on each
-# other.
+# What a target's fuzzing finds (the inputs that reach new code) is kept
+# as an artifact for 45 days, so that each run goes on from where the last
+# stopped (.github/scripts/fuzz-corpus.sh). A failing input is kept for 14
+# days; it becomes a seed under the package's testdata/fuzz with the fix.
+# The repositories of the series start at different hours, so that their
+# jobs do not wait on each other.
 
 on:
   schedule:
-    - cron: '37 5 * * *'
+    - cron: '37 5 * * 1'
   workflow_dispatch:
     inputs:
       fuzztime:
@@ -35,15 +31,15 @@ permissions:
   contents: read
 
 jobs:
-  # Whether a scheduled run is due (.github/scripts/fuzz-due.sh): on
-  # Mondays and Thursdays while the code changed since the last scheduled
-  # run that passed or in the last four weeks, on the first of the month
-  # otherwise. A run started by hand always is.
+  # Whether a scheduled run is due (.github/scripts/fuzz-due.sh): when the
+  # code changed since the last scheduled run that fuzzed it and passed,
+  # on the first Monday of the month otherwise. A run started by hand
+  # always is.
   due:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read # to find the last scheduled run that passed
+      actions: read # to find the last scheduled run that fuzzed and passed
     outputs:
       due: ${{ steps.due.outputs.due }}
     steps:
@@ -85,21 +81,26 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: write # to drop the cache entries this run's entry replaces
-    env:
-      CACHE_PREFIX: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-
-      CACHE_KEY: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-${{ github.run_id }}
+      actions: read # to fetch what earlier runs found
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - name: Restore what earlier runs found
+      - name: Fetch what earlier runs found
+        id: corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/fuzz-corpus.sh "${{ matrix.pkg }}" "${{ matrix.target }}" ~/fuzz-corpus "${{ matrix.tags }}"
+      # What the runs until 2026-12-24 left in the cache, for the first run
+      # that finds no artifact.
+      - name: Or what the cache still has
+        if: steps.corpus.outputs.found != 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/fuzz-corpus
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_PREFIX }}
+          key: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-none
+          restore-keys: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-
       - name: Fuzz
         env:
           FUZZTIME: ${{ inputs.fuzztime || '10m' }}
@@ -119,16 +120,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what was found for the next run
-        id: save
-        if: always()
-        uses: actions/cache/save@v6
+        if: always() && steps.corpus.outputs.keep == 'true'
+        uses: actions/upload-artifact@v7
         with:
+          name: ${{ steps.corpus.outputs.name }}
           path: ~/fuzz-corpus
-          key: ${{ env.CACHE_KEY }}
-      - name: Drop the older entries
-        if: always() && steps.save.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --key "$CACHE_PREFIX" --limit 100 --json id,key --jq '.[] | select(.key != env.CACHE_KEY) | .id' |
-            while read -r id; do gh cache delete "$id"; done
+          if-no-files-found: ignore
+          retention-days: 45

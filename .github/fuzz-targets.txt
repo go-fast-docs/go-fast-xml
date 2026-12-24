@@ -1,6 +1,6 @@
 # Fuzz targets the Nightly workflow runs, one per line:
 #   <package> <target> [build tags]
-# Each runs for 10 minutes on the days the scheduled run is due (twice a
+# Each runs for 10 minutes on the days the scheduled run is due (once a
 # week at most), going on from what earlier runs found
 # (.github/workflows/nightly.yml). A fuzz target in the code that is not
 # listed here is warned of there.
