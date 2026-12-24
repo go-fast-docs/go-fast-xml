@@ -769,3 +769,22 @@ var jatsCase = &jatsOracleCase{profile: "jats", format: "xml-jats", skip: map[st
 func TestJatsCorpus(t *testing.T) { jatsCase.run(t) }
 
 func TestJatsOracles(t *testing.T) { jatsCase.oracles(t) }
+
+// TestJATSAuthorAlternatives: the forms of one author's name, in two
+// scripts, are one author; the others are kept beside it.
+func TestJATSAuthorAlternatives(t *testing.T) {
+	alt := `<name-alternatives><name xml:lang="ru"><surname>Атласов</surname><given-names>Денис</given-names></name>` +
+		`<name xml:lang="en"><surname>Atlasov</surname><given-names>Denis</given-names></name></name-alternatives>`
+	src := `<article article-type="research-article"><front><article-meta><title-group><article-title>T</article-title></title-group><contrib-group>` +
+		`<contrib contrib-type="author">` + alt + `</contrib>` +
+		`<contrib contrib-type="author"><name><surname>Wasmi</surname><given-names>Ehab</given-names></name></contrib>` +
+		`<contrib contrib-type="author"><name><surname>Атласов</surname><given-names>Денис</given-names></name>` + alt + `</contrib>` +
+		`</contrib-group></article-meta></front><body><p>Text.</p></body></article>`
+	doc := extract(t, src, &Extractor{})
+	if got := strings.Join(doc.Metadata.Authors, "|"); got != "Атласов Денис|Wasmi Ehab|Атласов Денис" {
+		t.Errorf("authors %q", got)
+	}
+	if got, want := doc.Metadata.Extra["jats.author_alternatives"], "Атласов Денис / Atlasov Denis; Атласов Денис / Atlasov Denis"; got != want {
+		t.Errorf("alternatives %q, want %q", got, want)
+	}
+}

@@ -95,7 +95,7 @@ var (
 		AsLabel:       {"match", "as"},
 		AsImage:       append(slices.Clone(common), "id", "alt"),
 		AsNote:        append(slices.Clone(common), "type", "value", "out_of_line", "split"),
-		AsMetadata:    {"match", "as", "field", "key", "value", "also_heading", "join", "extra", "listed"},
+		AsMetadata:    {"match", "as", "field", "key", "value", "also_heading", "join", "extra", "listed", "one_of"},
 		AsPart:        append(slices.Clone(common), "kind", "name"),
 		AsStored:      {"match", "as", "kind", "extra"},
 		AsTransparent: append(slices.Clone(common), "split", "listed"),
@@ -205,6 +205,10 @@ type Rule struct {
 	Key         string
 	Join        string
 	AlsoHeading int
+	// OneOf: the element of this name around the rule's holds several
+	// forms of one author's name: the first is the author, and the others
+	// go to Extra under Key, each beside the first.
+	OneOf string
 	// Listed: what the rule reads for metadata, or from child elements
 	// for a block's attributes and anchor, is also a row of a table of
 	// names and values ("listed").
@@ -886,7 +890,7 @@ func compileRule(raw json.RawMessage, i int, f *fileJSON, builtin bool) (*Rule, 
 		if !slices.Contains(fields, r.Field) {
 			return nil, fmt.Errorf("%s: \"field\" %q is not one of %s", where, r.Field, strings.Join(fields, ", "))
 		}
-		if (r.Field == "extra") != (r.Key != "") {
+		if _, one := m["one_of"]; !one && (r.Field == "extra") != (r.Key != "") {
 			return nil, fmt.Errorf("%s: \"key\" goes with \"field\": \"extra\", and only with it", where)
 		}
 	}
@@ -919,6 +923,12 @@ func compileRule(raw json.RawMessage, i int, f *fileJSON, builtin bool) (*Rule, 
 		if err := json.Unmarshal(v, &r.Listed); err != nil {
 			return nil, fmt.Errorf("%s: \"listed\" must be true or false", where)
 		}
+	}
+	if r.OneOf, err = str("one_of"); err != nil {
+		return nil, err
+	}
+	if r.OneOf != "" && (r.Field != "author" || r.Key == "") {
+		return nil, fmt.Errorf("%s: \"one_of\" is for an author, with a \"key\" for the other forms of the name", where)
 	}
 	if v, ok := m["also_heading"]; ok {
 		if err := json.Unmarshal(v, &r.AlsoHeading); err != nil || r.AlsoHeading < 1 || r.AlsoHeading > 6 {
