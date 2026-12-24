@@ -2,7 +2,7 @@
 # Fuzzes one target for a while, starting from what earlier runs found:
 #   fuzz.sh <package> <target> <time> <corpus directory> [build tags]
 # The inputs that reach new code are added to the corpus directory, which
-# the nightly workflow keeps in the Actions cache. A failing input is
+# the Nightly workflow keeps as an artifact. A failing input is
 # written under the package's testdata/fuzz, and the run fails.
 #
 # Go's fuzzing engine sometimes ends a run with "context deadline
