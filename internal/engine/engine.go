@@ -367,9 +367,11 @@ type labelAt struct {
 
 // Engine is the profile consumer. It implements xmlread.Handler.
 type Engine struct {
-	p    *profile.Profile
-	out  *generic.Out
-	opts Options
+	// notes is the room attrNotes makes the notes of one element in.
+	notes []gofastcore.Block
+	p     *profile.Profile
+	out   *generic.Out
+	opts  Options
 	// Blocks that follow another block (core's rule 8, and a note after
 	// the paragraph it stands in): see follow and order.
 	nextID  uint64
@@ -1058,9 +1060,13 @@ func (e *Engine) startUnmapped(f *frame, el *xmlread.Element) {
 		return
 	}
 	f.role = roleContainer
-	for _, b := range e.attrNotes(el, nil, 0) {
+	notes := e.attrNotes(el, e.notes[:0], 0)
+	e.notes = nil // while its blocks are added
+	for _, b := range notes {
 		e.add(b, f, false)
 	}
+	clear(notes)
+	e.notes = notes[:0]
 }
 
 // attrNotes makes the notes of the attributes of an element with no rule,

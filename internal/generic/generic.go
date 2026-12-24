@@ -24,6 +24,8 @@ import (
 	"bytes"
 	"math"
 	"slices"
+	"sync"
+	"unsafe"
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
@@ -100,6 +102,10 @@ type Out struct {
 	Pos  func() int64
 	// grownAt is where reading was when the part last grew.
 	grownAt int64
+	// lent is the part whose blocks are built in a kept array, and most
+	// the most blocks it has held (see Settle).
+	lent *gofastcore.Part
+	most int
 	// Scanner, when set, is the scanner of the reading: Append counts in
 	// EntityBlocks the blocks it appends while the scanner reads the
 	// replacement of an entity reference, which the decode budget pays
@@ -194,19 +200,81 @@ func (o *Out) Text(b *Builder) string { return o.Cleaned.Note(b.String(), b.Coun
 // of the document gives the part Hint blocks of room. A part that is full
 // grows to the room growTo gives it.
 func (o *Out) Append(b gofastcore.Block) {
-	if o.Hint > 0 && o.Part.Blocks == nil && o.Part.Kind != gofastcore.PartStored {
-		o.Part.Blocks = make([]gofastcore.Block, 0, o.Hint)
+	if o.Part.Blocks == nil && o.Part.Kind != gofastcore.PartStored {
+		o.lend()
+		if o.Hint > cap(o.Part.Blocks) {
+			o.Part.Blocks = make([]gofastcore.Block, 0, o.Hint)
+		}
 		o.Hint = 0
 	}
 	if n := len(o.Part.Blocks); n > 0 && n == cap(o.Part.Blocks) && o.Pos != nil {
 		blocks := make([]gofastcore.Block, n, o.growTo(n))
 		copy(blocks, o.Part.Blocks)
+		old := o.Part.Blocks
 		o.Part.Blocks = blocks
+		if o.Part == o.lent && cap(blocks) > maxKeptBlocks {
+			keepBlocks(old, o.most) // the new one is not kept
+		}
 	}
 	o.Part.Blocks = append(o.Part.Blocks, b)
+	if o.Part == o.lent {
+		o.most = max(o.most, len(o.Part.Blocks))
+	}
 	if o.Scanner != nil && o.Scanner.InEntity() {
 		o.EntityBlocks++
 	}
+}
+
+// maxKeptBlocks is the room of the largest array of blocks kept for the
+// next document: 8 MiB.
+const maxKeptBlocks = 8 << 20 / int(unsafe.Sizeof(gofastcore.Block{}))
+
+// keptBlocks has arrays of blocks, empty and cleared, that documents are
+// built in.
+var keptBlocks sync.Pool
+
+// lend gives the part a kept array to build its blocks in, where no part
+// has one yet. How many blocks a part will have is known at its end: grown
+// as they come, the arrays of a small document are many times its blocks.
+func (o *Out) lend() {
+	if o.lent != nil {
+		return
+	}
+	o.lent = o.Part
+	if kept, _ := keptBlocks.Get().(*[]gofastcore.Block); kept != nil {
+		o.Part.Blocks = *kept
+	}
+}
+
+// Settle ends the building of the parts: the one built in an array that
+// is worth keeping gets an array of its own, as long as its blocks, and
+// the other is kept for the next document. No block is added after it.
+func (o *Out) Settle() {
+	p := o.lent
+	if p == nil {
+		return
+	}
+	o.lent = nil
+	blocks := p.Blocks
+	if cap(blocks) == 0 || cap(blocks) > maxKeptBlocks {
+		return
+	}
+	p.Blocks = nil
+	if len(blocks) > 0 {
+		p.Blocks = append(make([]gofastcore.Block, 0, len(blocks)), blocks...)
+	}
+	keepBlocks(blocks, max(o.most, len(blocks)))
+}
+
+// keepBlocks keeps an array that has held as many as most blocks, and
+// that nothing refers to, for the next document.
+func keepBlocks(blocks []gofastcore.Block, most int) {
+	if cap(blocks) > maxKeptBlocks {
+		return
+	}
+	clear(blocks[:min(most, cap(blocks))])
+	blocks = blocks[:0]
+	keptBlocks.Put(&blocks)
 }
 
 // growTo returns the room for blocks a full part of n blocks is given:
@@ -323,6 +391,8 @@ type flags struct {
 
 // Generic is the generic consumer. It implements xmlread.Handler.
 type Generic struct {
+	// notes is the room attrNotes makes the notes of one element in.
+	notes []gofastcore.Block
 	out   *Out
 	opts  Options
 	doc   frame // depth 0: text outside the root element
@@ -367,7 +437,31 @@ func (g *Generic) queued() []gofastcore.Block { return g.out.Part.Blocks[g.qBase
 
 // New returns a generic consumer writing to out.
 func New(out *Out, opts Options) *Generic {
-	return &Generic{out: out, opts: opts, owner: -1, doc: frame{state: container}, paths: map[string]string{}}
+	var queue []flags
+	if kept, _ := keptQueues.Get().(*[]flags); kept != nil {
+		queue = *kept
+	}
+	return &Generic{queue: queue, out: out, opts: opts, owner: -1, doc: frame{state: container}, paths: map[string]string{}}
+}
+
+// maxKeptFlags is the room of the largest queue kept for the next
+// document: that of its blocks (maxKeptBlocks).
+const maxKeptFlags = maxKeptBlocks
+
+// keptQueues has queues, empty and cleared, for the next documents.
+var keptQueues sync.Pool
+
+// Release keeps the room of the queue for the next document. The reader
+// is not used after it.
+func (g *Generic) Release() {
+	queue := g.queue
+	g.queue = nil
+	if cap(queue) == 0 || cap(queue) > maxKeptFlags {
+		return
+	}
+	clear(queue[:min(g.peak, cap(queue))])
+	queue = queue[:0]
+	keptQueues.Put(&queue)
 }
 
 // Stop implements xmlread.Handler.
@@ -431,10 +525,12 @@ func (g *Generic) StartElement(r *xmlread.Reader, e *xmlread.Element) {
 		return
 	}
 	n := len(g.queue)
-	notes := g.attrNotes(len(g.stack), nil)
+	notes := g.attrNotes(len(g.stack), g.notes[:0])
 	for _, b := range notes {
 		g.enqueue(item{block: b})
 	}
+	clear(notes)
+	g.notes = notes[:0]
 	f = &g.stack[len(g.stack)-1]
 	f.qStart = n + len(notes)
 	g.checkHeld()
@@ -648,6 +744,14 @@ func (g *Generic) enqueue(it item) {
 		return
 	}
 	g.out.Append(it.block)
+	if n := len(g.queue); n == cap(g.queue) && n <= maxKeptFlags && 2*n > maxKeptFlags {
+		// The larger one is not kept: this one is.
+		old := g.queue
+		g.queue = append(make([]flags, 0, 2*n), old...)
+		clear(old)
+		old = old[:0]
+		keptQueues.Put(&old)
+	}
 	g.queue = append(g.queue, it.flags)
 	g.qSize += g.cost(&it.block, it.flags)
 	g.peak = max(g.peak, len(g.queue))

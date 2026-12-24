@@ -1,0 +1,4 @@
+- **Less memory is used and dropped for each file, which takes less time.** A document's blocks are built in an array kept from the document before, and copied once to one of their length, not to larger arrays as they come; the queue of undecided blocks and the start of the input, read to find its encoding, have kept arrays too. Of 1,000 XML files of the benchmark the command takes 18 % less processor time and 6 % less time; what is written is the same.
+  - The arrays kept are at most 8 MiB of blocks, about as many flags as such an array has blocks, and 1 MiB of input for each file read at the same time; Go frees them when they are not used.
+  - New `TestKeptRoom`.
+  - A part's blocks have room for no more than they are; `TestProfileBlockRoom`, which had the room of the first guess, now asks for that. Only a part of more than 8 MiB of blocks keeps the room it grew to.

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
@@ -291,6 +292,10 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	return e.extract(ctx, r, size, opts, nil)
 }
 
+// samples has the arrays the start of an input is read into, of at most
+// xmlenc.SampleSize bytes.
+var samples sync.Pool
+
 // extract is Extract; mem, when not nil, is the input r reads, held in
 // memory, which is read in place and never written.
 func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options, mem []byte) (*gofastcore.Document, error) {
@@ -319,7 +324,15 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if n := min(size, xmlenc.SampleSize); mem != nil {
 		sample = mem[:n:n] // in memory: read in place, not copied
 	} else {
-		sample = make([]byte, n)
+		kept, _ := samples.Get().(*[]byte)
+		if kept == nil || int64(cap(*kept)) < n {
+			b := make([]byte, n)
+			kept = &b
+		}
+		// What is read of it is copied, or read in place until the
+		// document is made.
+		defer samples.Put(kept)
+		sample = (*kept)[:n]
 		if n, err := r.ReadAt(sample, 0); n < len(sample) {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -500,6 +513,8 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	partWarnings(last, out, rep, enc, dec, stats, runErr, at, size)
 	textWarnings(parts, last, d.eng)
+	g.Release()
+	out.Settle()
 	for _, p := range parts {
 		if p.Kind == gofastcore.PartStored && o.Parts != (gofastcore.PartRange{}) {
 			continue
