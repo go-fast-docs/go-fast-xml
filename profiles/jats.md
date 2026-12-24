@@ -27,7 +27,7 @@ them); a reader that wants one body can ignore the parts.
 | Element | Model |
 |---|---|
 | `article-meta/title-group/article-title` | `Metadata.Title` and a level-1 heading in the front part |
-| `article-meta/contrib-group/contrib/name` (also `collab`, `string-name`, `name-alternatives`) | `Metadata.Authors`, one per contributor, `Surname Given` as written |
+| `article-meta/contrib-group/contrib/name` (also `collab`, `string-name`) | `Metadata.Authors`, one per contributor, `Surname Given` as written. Of the forms of one name in `name-alternatives` the first is the author, unless `contrib` has a `name` beside them; the others are in `Extra["jats.author_alternatives"]`, each as `first form / other form` |
 | `contrib` | paragraph with the rest of the contributor (ORCID `contrib-id`, `role`, `xref` to affiliations, `email`, `degrees`), anchor `id`, `Attrs` `jats.field=contrib`, `jats.contrib_type`, `jats.corresp`, `jats.equal_contrib`, `jats.deceased` |
 | `aff` | paragraph, `Marker` from `label`, anchor `id`, `jats.field=aff` |
 | `author-notes` | its `corresp` paragraphs and `fn` footnotes, marked `jats.in=author-notes` |

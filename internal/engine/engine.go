@@ -238,6 +238,8 @@ type frame struct {
 	scoped bool
 	// labelFresh: a label read inline at the start of a line.
 	labelFresh bool
+	// named: an author was read in the element (profile.Rule.OneOf).
+	named bool
 
 	sections int
 	quotes   int
@@ -3207,6 +3209,20 @@ func (e *Engine) flushLabel() {
 		Loc: gofastcore.Location{Offset: l.start, Length: max(l.end-l.start, 0)}}, f, false))
 }
 
+// around returns the innermost element of the given local name around the
+// one that ends, nil for none or no name.
+func (e *Engine) around(name string) *frame {
+	if name == "" {
+		return nil
+	}
+	for i := len(e.frames) - 2; i >= 0; i-- {
+		if e.frames[i].name.Local == name {
+			return &e.frames[i]
+		}
+	}
+	return nil
+}
+
 // metadata sets a metadata field. It returns the heading a title rule
 // with "also_heading" made, if any.
 func (e *Engine) metadata(f *frame, v string, end int64) (heading blockRef) {
@@ -3238,6 +3254,17 @@ func (e *Engine) metadata(f *frame, v string, end int64) (heading blockRef) {
 				Loc: gofastcore.Location{Offset: f.start, Length: max(end-f.start, 0)}}, f, true)
 		}
 	case "author":
+		if of := e.around(r.OneOf); of != nil {
+			if n := len(m.Authors); of.named && n > 0 {
+				if first := m.Authors[n-1]; v != first {
+					e.setExtra(r.Key, first+" / "+v, r.Join)
+				}
+				break
+			}
+			of.named = true
+		} else if n := len(e.frames); n > 1 {
+			e.frames[n-2].named = true
+		}
 		if len(m.Authors) < 1000 {
 			m.Authors = append(m.Authors, v)
 		} else {

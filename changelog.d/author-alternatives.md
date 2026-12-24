@@ -1,0 +1,3 @@
+- **An author whose name a JATS article gives in several forms is one author.** The forms of `name-alternatives` were joined to one name (`Атласов Денис Игоревич Atlasov Denis Viktorovich`), and an author with a `name` beside them was listed twice. The first form is the author; the others are in `Extra["jats.author_alternatives"]`, as `first form / other form`.
+  - A profile's `metadata` rule for an `author` can say so with `one_of` (PROFILE_FORMAT.md).
+  - New `TestJATSAuthorAlternatives`; it failed before the change.
