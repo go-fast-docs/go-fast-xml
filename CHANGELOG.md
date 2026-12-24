@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.22.0 (2026-12-24)
+
+- **An author whose name a JATS article gives in several forms is one author.** The forms of `name-alternatives` were joined to one name (`Атласов Денис Игоревич Atlasov Denis Viktorovich`), and an author with a `name` beside them was listed twice. The first form is the author; the others are in `Extra["jats.author_alternatives"]`, as `first form / other form`.
+  - A profile's `metadata` rule for an `author` can say so with `one_of` (PROFILE_FORMAT.md).
+  - New `TestJATSAuthorAlternatives`; it failed before the change.
+- **Less memory is used and dropped for each file, which takes less time.** A document's blocks are built in an array kept from the document before, and copied once to one of their length, not to larger arrays as they come; the queue of undecided blocks and the start of the input, read to find its encoding, have kept arrays too. Of 1,000 XML files of the benchmark the command takes 18 % less processor time and 6 % less time; what is written is the same.
+  - The arrays kept are at most 8 MiB of blocks, about as many flags as such an array has blocks, and 1 MiB of input for each file read at the same time; Go frees them when they are not used.
+  - New `TestKeptRoom`.
+  - A part's blocks have room for no more than they are; `TestProfileBlockRoom`, which had the room of the first guess, now asks for that. Only a part of more than 8 MiB of blocks keeps the room it grew to.
+- Built on go-fast-core v0.15.1.
+
 ## v0.21.0 (2026-12-23)
 
 - **Feeds: dates, links and identifiers are in the text too.** The date,
