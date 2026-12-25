@@ -418,6 +418,16 @@ Profiles: `TestProfile*` read small synthetic documents with one synthetic profi
 
 Against the tools in use today (lxml, ElementTree, BeautifulSoup, Kreuzberg, MarkItDown) on 9,335 XML files of 24 kinds, see [`bench/`](bench/README.md): 4.0 s with one worker and 0.77 s with 24, against 2.8 and 0.58 s for lxml, which only gathers the elements' text; Kreuzberg 3.9 times slower; everything go-fast-xml gives as text keeps 99.4% of the elements' words.
 
+Those figures are v0.13.1's. With v0.22.0, on 1,000 XML files of [the comparison of the series](https://github.com/go-fast-docs/go-fast/blob/main/bench/speed-2026-12-25/REPORT.md) (2026-12-25), text alone takes 0.49 s with one worker and 0.15 s with 24; lxml, the elements' text alone, 0.26 s and 0.08 s; Kreuzberg 1.60 s and 0.32 s.
+
+Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 2,000 files of both sets of [the comparison of the series](https://github.com/go-fast-docs/go-fast/blob/main/bench/speed-2026-12-25/REPORT.md) (74 MB), each read from disk and written as Markdown by one process (its wall time and peak memory, the median of 5 runs; measured with v0.22.0, in gofast v0.15.0, on 2026-12-25):
+
+| `GOGC` | One worker | Peak | 24 workers | Peak |
+|---|---|---|---|---|
+| 100 (default) | 1.06 s | 107 MB | 0.25 s | 411 MB |
+| 200 | 0.96 s | 151 MB | 0.23 s | 643 MB |
+| 400 | 0.91 s | 248 MB | 0.23 s | 806 MB |
+
 Measured on a Ryzen 9 9900X (a shared machine), Go 1.27.3, one thread (`-cpu 1`), two to three runs each; user CPU (`user-s/op`) is reported by the batch benchmark because wall time is noisy there.
 
 - `BenchmarkBatch` reads the whole Service-Public dev batch (4,194 files, 106 MB, one of 25 MB), one document at a time, the result dropped: `file` through `ExtractFile` with the profile chosen by the root element, 87 to 98 MB/s across runs (1.0 to 1.14 s user CPU, 920 MB allocated and 5.8 million allocations per batch); `bytes` through `ExtractBytes`, each file read into a reused buffer first, 103 to 106 MB/s; `generic` through `ExtractFile` with generic reading, about 75 MB/s; `encodingxml` tokenizes the same files with `encoding/xml`'s `RawToken` (tokens only, no document), about 108 MB/s.
