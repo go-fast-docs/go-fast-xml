@@ -5,8 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io"
-	"path"
-	"sort"
+	"slices"
 	"sync"
 
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
@@ -69,40 +68,97 @@ const AttrHeaderSource = engine.AttrHeaderSource
 //go:embed profiles/*.json
 var profileFiles embed.FS
 
-var builtin = sync.OnceValue(func() []*Profile {
-	entries, err := profileFiles.ReadDir("profiles")
-	if err != nil {
-		panic(err)
-	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	sort.Strings(names)
-	var ps []*Profile
-	for _, n := range names {
-		data, err := profileFiles.ReadFile(path.Join("profiles", n))
+// builtinProfile is a built-in profile, compiled when it is first needed:
+// all of them together take some 30 ms, which each run of a command that
+// reads one file would pay.
+type builtinProfile struct {
+	name  string   // the file it is in, without .json
+	roots []string // the names of the root elements its "match" gives
+	once  sync.Once
+	p     *Profile
+}
+
+// builtins are the built-in profiles in the order they are tried, by name.
+// TestBuiltinRoots compares them with the files.
+var builtins = [...]builtinProfile{
+	{name: "akn", roots: []string{"akomaNtoso"}},
+	{name: "boamp", roots: []string{"ann", "ANNONCE"}},
+	{name: "canada-laws", roots: []string{"Statute", "Regulation", "Bill"}},
+	{name: "cda", roots: []string{"ClinicalDocument"}},
+	{name: "cii", roots: []string{"CrossIndustryInvoice"}},
+	{name: "clml", roots: []string{"Legislation"}},
+	{name: "dila-juri", roots: []string{"TEXTE_JURI_JUDI", "TEXTE_JURI_ADMIN", "TEXTE_JURI_CONSTIT"}},
+	{name: "dita", roots: []string{"topic", "concept", "task", "reference", "glossentry", "glossgroup", "troubleshooting", "dita", "map", "bookmap", "subjectScheme", "learningContent"}},
+	{name: "docbook", roots: []string{"set", "book", "part", "reference", "refentry", "article", "chapter", "appendix", "preface", "colophon", "dedication", "acknowledgements", "glossary", "bibliography", "index", "section", "sect1", "sect2", "sect3", "sect4", "sect5", "refsection", "simplesect", "topic", "partintro", "table", "informaltable", "figure", "example", "equation", "glossentry", "procedure", "sidebar", "note", "itemizedlist", "orderedlist", "variablelist", "para", "refsect1", "qandaset", "bibliodiv", "glossdiv"}},
+	{name: "eforms", roots: []string{"ContractNotice", "ContractAwardNotice", "PriorInformationNotice"}},
+	{name: "feed", roots: []string{"rss", "feed", "RDF"}},
+	{name: "formex", roots: []string{"ACT", "ANNEX", "DOC", "PUBLICATION", "CONS.ACT", "CONS.ANNEX", "CONS.OTH", "GENERAL"}},
+	{name: "jats", roots: []string{"article", "pmc-articleset"}},
+	{name: "legifrance", roots: []string{"ARTICLE", "TEXTE_VERSION", "SECTION_TA", "TEXTELR", "JO", "CONTENEUR", "TEXTEKALI", "IDCC", "TEXTE_CNIL"}},
+	{name: "newsml-g2", roots: []string{"newsItem", "packageItem", "newsMessage", "knowledgeItem", "conceptItem", "planningItem", "catalogItem", "catalog"}},
+	{name: "nitf", roots: []string{"nitf"}},
+	{name: "patent", roots: []string{"us-patent-grant", "us-patent-application", "patent-application-publication", "ep-patent-document", "wo-patent-document", "patent-document"}},
+	{name: "pubmed", roots: []string{"PubmedArticleSet"}},
+	{name: "s1000d", roots: []string{"dmodule", "pm", "dml"}},
+	{name: "service-public", roots: []string{"Publication", "ServiceComplementaire", "Arborescence", "Menu", "Redirections", "DatesModImp", "CentresDeContact"}},
+	{name: "ted", roots: []string{"TED_EXPORT"}},
+	{name: "tei", roots: []string{"TEI", "teiCorpus"}},
+	{name: "tmx", roots: []string{"tmx"}},
+	{name: "ubl", roots: []string{"Invoice", "CreditNote"}},
+	{name: "xliff", roots: []string{"xliff"}},
+	{name: "xliff2", roots: []string{"xliff"}},
+}
+
+// load returns the profile, compiled.
+func (b *builtinProfile) load() *Profile {
+	b.once.Do(func() {
+		data, err := profileFiles.ReadFile("profiles/" + b.name + ".json")
 		if err != nil {
 			panic(err)
 		}
 		p, err := profile.Load(bytes.NewReader(data), true)
 		if err != nil {
-			panic(fmt.Sprintf("gofastxml: built-in profile %s: %v", n, err))
+			panic(fmt.Sprintf("gofastxml: built-in profile %s: %v", b.name, err))
 		}
-		ps = append(ps, &Profile{p})
-	}
-	return ps
-})
+		b.p = &Profile{p}
+	})
+	return b.p
+}
 
 // BuiltinProfiles returns the built-in profiles in the order they are
 // tried.
-func BuiltinProfiles() []*Profile { return append([]*Profile(nil), builtin()...) }
+func BuiltinProfiles() []*Profile {
+	ps := make([]*Profile, len(builtins))
+	for i := range builtins {
+		ps[i] = builtins[i].load()
+	}
+	return ps
+}
 
 // BuiltinProfile returns the built-in profile of that name, or nil.
 func BuiltinProfile(name string) *Profile {
-	for _, p := range builtin() {
-		if p.Name() == name {
+	for i := range builtins {
+		if builtins[i].name == name {
+			return builtins[i].load()
+		}
+	}
+	return nil
+}
+
+// matching returns the first profile that applies to a document with the
+// root element e, the caller's own before the built-in ones, or nil.
+func (x *Extractor) matching(e *xmlread.Element, doctypePublic string) *Profile {
+	root := rootPath{e}
+	for _, p := range x.Profiles {
+		if p != nil && p.p.MatchesRoot(root, doctypePublic) {
 			return p
+		}
+	}
+	for i := range builtins {
+		if b := &builtins[i]; slices.Contains(b.roots, e.Local) {
+			if p := b.load(); p.p.MatchesRoot(root, doctypePublic) {
+				return p
+			}
 		}
 	}
 	return nil
@@ -170,12 +226,7 @@ func (d *dispatch) StartElement(r *xmlread.Reader, e *xmlread.Element) {
 			if dt := r.Report.Doctype; dt != nil {
 				pub = dt.PublicID
 			}
-			for _, c := range append(append([]*Profile(nil), d.x.Profiles...), builtin()...) {
-				if c != nil && c.p.MatchesRoot(rootPath{e}, pub) {
-					p = c
-					break
-				}
-			}
+			p = d.x.matching(e, pub)
 		}
 		if p != nil {
 			d.g.Finish(e.Start)

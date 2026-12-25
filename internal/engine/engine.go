@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -480,8 +481,31 @@ type Engine struct {
 func New(p *profile.Profile, out *generic.Out, opts Options) *Engine {
 	e := &Engine{p: p, out: out, opts: opts, parts: []*gofastcore.Part{out.Part},
 		cache: map[string]*profile.Rule{}, hasChildAttrs: p.ReadsChildAttrs(), docs: hasDocuments(p)}
+	if kept, _ := keptFrames.Get().(*[]frame); kept != nil {
+		e.frames = *kept
+	}
 	e.resetCounts()
 	return e
+}
+
+// keptFrames has stacks, empty and cleared, for the next documents.
+var keptFrames sync.Pool
+
+// maxKeptFrames is the room of the largest stack kept.
+const maxKeptFrames = 64
+
+// Release keeps the room of the stack for the next document. The engine
+// is not used after it.
+func (e *Engine) Release() {
+	frames := e.frames
+	e.frames = nil
+	if cap(frames) == 0 || cap(frames) > maxKeptFrames {
+		return
+	}
+	frames = frames[:cap(frames)]
+	clear(frames)
+	frames = frames[:0]
+	keptFrames.Put(&frames)
 }
 
 func (e *Engine) resetCounts() {
