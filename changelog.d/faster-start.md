@@ -1,4 +1,0 @@
-- **The first XML file of a process is read about 28 ms sooner.** All 26 built-in profiles were compiled at the first file; now only those for the root element the file has, once each: none for XML no profile is for, one of 0.7 ms for a feed, and at most 5 ms (`akn`).
-  - New `TestBuiltinRoots`: the table they are found by is what the profiles say.
-- **Small files read faster**: the table of names, the elements and the stack of a profile are kept for the next document, within bounds. A fresh process reads 998 files of less than 4 KB in 47 ms instead of 68, both changes together.
-  - New `TestRoomOfTheLastDocument`.

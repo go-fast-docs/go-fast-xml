@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.22.1 (2026-12-25)
+
+- **The first XML file of a process is read about 28 ms sooner.** All 26 built-in profiles were compiled at the first file; now only those for the root element the file has, once each: none for XML no profile is for, one of 0.7 ms for a feed, and at most 5 ms (`akn`).
+  - New `TestBuiltinRoots`: the table they are found by is what the profiles say.
+- **Small files read faster**: the table of names, the elements and the stack of a profile are kept for the next document, within bounds. A fresh process reads 998 files of less than 4 KB in 47 ms instead of 68, both changes together.
+  - New `TestRoomOfTheLastDocument`.
+- Built on go-fast-core v0.15.2, which builds the text of blocks faster. The output is the same.
+
 ## v0.22.0 (2026-12-24)
 
 - **An author whose name a JATS article gives in several forms is one author.** The forms of `name-alternatives` were joined to one name (`Атласов Денис Игоревич Atlasov Denis Viktorovich`), and an author with a `name` beside them was listed twice. The first form is the author; the others are in `Extra["jats.author_alternatives"]`, as `first form / other form`.
