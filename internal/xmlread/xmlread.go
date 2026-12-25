@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"sync"
 
 	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/entity"
@@ -173,7 +174,7 @@ type Reader struct {
 // New returns a Reader of the decoded text r. ExpansionLimit in opts
 // bounds entity expansion.
 func New(ctx context.Context, r io.Reader, opts Options) *Reader {
-	rd := &Reader{names: map[string]string{}, ctx: ctx, allow: opts.Allow}
+	rd := newReader(ctx, opts.Allow)
 	so := opts.Scan
 	scanOptions(&so)
 	so.Resolve, so.Interrupt = rd.resolve, ctx.Err
@@ -196,12 +197,65 @@ func scanOptions(so *xmlscan.Options) {
 
 // NewBytes is New for text in memory.
 func NewBytes(ctx context.Context, data []byte, opts Options) *Reader {
-	rd := &Reader{names: map[string]string{}, ctx: ctx, allow: opts.Allow}
+	rd := newReader(ctx, opts.Allow)
 	so := opts.Scan
 	scanOptions(&so)
 	so.Resolve, so.Interrupt = rd.resolve, ctx.Err
 	rd.s = xmlscan.NewBytes(data, &so)
 	return rd
+}
+
+// room is what a Reader gives back for the next document: its table of
+// names, empty, and elements with nothing in them.
+type room struct {
+	names map[string]string
+	stack []*Element
+	free  []*Element
+}
+
+// The most of each that is kept: clearing a table takes as long as it is
+// large, and most documents have a few dozen names.
+const (
+	maxKeptNames    = 256
+	maxKeptElements = 64
+	maxKeptAttrs    = 16
+)
+
+var rooms sync.Pool
+
+func newReader(ctx context.Context, allow func(n int) bool) *Reader {
+	r := &Reader{ctx: ctx, allow: allow}
+	if k, _ := rooms.Get().(*room); k != nil {
+		r.names, r.stack, r.free = k.names, k.stack, k.free
+	} else {
+		r.names = map[string]string{}
+	}
+	return r
+}
+
+// Release keeps the Reader's room for the next document. Neither the
+// Reader nor an Element it gave is used after it.
+func (r *Reader) Release() {
+	r.s.Release()
+	k := room{names: r.names}
+	if len(r.names) > maxKeptNames {
+		k.names = map[string]string{}
+	}
+	clear(k.names)
+	if free := append(r.free, r.stack...); len(free) <= maxKeptElements {
+		for _, e := range free {
+			attrs := e.Attrs[:0]
+			if cap(attrs) > maxKeptAttrs {
+				attrs = nil
+			}
+			clear(attrs[:cap(attrs)])
+			*e = Element{Attrs: attrs}
+		}
+		clear(r.stack)
+		k.stack, k.free = r.stack[:0], free
+	}
+	r.names, r.stack, r.free, r.recent = nil, nil, nil, [16]string{}
+	rooms.Put(&k)
 }
 
 // Scanner returns the scanner, for its Stats and Err.

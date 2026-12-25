@@ -3,6 +3,7 @@ package gofastxml
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -571,6 +572,34 @@ func TestProfileKeysPrefixed(t *testing.T) {
 					t.Errorf("%s: rule %q: key %q has no prefix of the profile's", p.Name(), r.Match, k)
 				}
 			}
+		}
+	}
+}
+
+// TestBuiltinRoots: the table the built-in profiles are found by has every
+// file of profiles, in the order they are tried, with the root elements
+// their "match" names.
+func TestBuiltinRoots(t *testing.T) {
+	entries, err := profileFiles.ReadDir("profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(builtins) {
+		t.Errorf("%d files, %d in the table", len(entries), len(builtins))
+	}
+	for i, p := range BuiltinProfiles() {
+		var roots []string
+		for _, m := range p.p.Matches {
+			if !slices.Contains(roots, m.Root.Local) {
+				roots = append(roots, m.Root.Local)
+			}
+		}
+		b := &builtins[i]
+		if p.Name() != b.name || entries[i].Name() != b.name+".json" || !slices.Equal(roots, b.roots) {
+			t.Errorf("{name: %q, roots: %#v}: the table has %q, %#v", p.Name(), roots, b.name, b.roots)
+		}
+		if BuiltinProfile(b.name) != p {
+			t.Errorf("BuiltinProfile(%q) is another", b.name)
 		}
 	}
 }

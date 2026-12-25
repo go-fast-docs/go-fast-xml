@@ -514,6 +514,10 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	partWarnings(last, out, rep, enc, dec, stats, runErr, at, size)
 	textWarnings(parts, last, d.eng)
 	g.Release()
+	if d.eng != nil {
+		d.eng.Release()
+	}
+	rd.Release()
 	out.Settle()
 	for _, p := range parts {
 		if p.Kind == gofastcore.PartStored && o.Parts != (gofastcore.PartRange{}) {
