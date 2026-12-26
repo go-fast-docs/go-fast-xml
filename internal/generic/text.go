@@ -11,7 +11,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core/blocktext"
 	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/clean"
-	"github.com/go-fast-docs/go-fast-xml/internal/warn"
+	"github.com/go-fast-docs/go-fast-core/loss"
 )
 
 // Builder makes the text of one block from pieces with core's builder
@@ -45,7 +45,7 @@ func Mode(preserve bool) blocktext.Mode {
 // the text thrown away is not given by Counts.
 func (b *Builder) Reset() {
 	b.Builder.Reset()
-	b.before = warn.Built(&b.Builder)
+	b.before = loss.Built(&b.Builder)
 	b.started, b.lead = false, false
 }
 
@@ -94,8 +94,8 @@ func (b *Builder) white() {
 // Counts returns what cleaning counted in the text appended since Reset
 // or the last Counts.
 func (b *Builder) Counts() clean.Counts {
-	n := warn.Since(&b.Builder, b.before)
-	b.before = warn.Built(&b.Builder)
+	n := loss.Since(&b.Builder, b.before)
+	b.before = loss.Built(&b.Builder)
 	return n
 }
 
@@ -217,7 +217,7 @@ func CleanValue(s string, limit int) (v string, n clean.Counts, cut bool) {
 	if printable(s) {
 		return s, n, cut
 	}
-	v, n, over := warn.CleanBounded([]byte(s), clean.Verbatim, limit)
+	v, n, over := loss.CleanBounded([]byte(s), clean.Verbatim, limit)
 	if strings.ContainsAny(v, "\n\t") {
 		v = strings.NewReplacer("\n", " ", "\t", " ").Replace(v)
 	}
