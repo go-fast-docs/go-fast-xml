@@ -27,7 +27,7 @@ while read -r id sha; do
 		last=$sha
 		break
 	fi
-done < <(gh run list --workflow nightly.yml --branch main --event schedule --status success \
+done < <(gh run list --workflow weekly.yml --branch main --event schedule --status success \
 	--limit 10 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')
 if [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
 	say "Due: none of the last scheduled runs fuzzed the code and passed."

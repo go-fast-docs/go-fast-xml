@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -474,7 +475,7 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		mergeMetadata(&doc.Metadata, &d.eng.Meta)
 		doc.Metadata.Extra[ExtraProfile] = d.used.Name()
 	}
-	docWarnings(doc, rep, enc, dec, stats)
+	docWarnings(doc, rep, enc, stats)
 	if d.eng != nil {
 		for _, k := range d.eng.DatesKept {
 			// As go-fast-ooxml, go-fast-odf and go-fast-pdf word it.
@@ -575,9 +576,7 @@ func mergeMetadata(dst, src *gofastcore.Metadata) {
 	if !src.Modified.IsZero() {
 		dst.Modified = src.Modified
 	}
-	for k, v := range src.Extra {
-		dst.Extra[k] = v
-	}
+	maps.Copy(dst.Extra, src.Extra)
 }
 
 func engineWarnings(part *gofastcore.Part, e *engine.Engine) {
@@ -782,7 +781,7 @@ func replacedMessage(n int) string {
 	return fmt.Sprintf("%d character references name no character (&#0;, a surrogate or a number past U+10FFFF) and are read as U+FFFD", n)
 }
 
-func docWarnings(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Result, dec *xmlenc.Reader, stats xmlscan.Stats) {
+func docWarnings(doc *gofastcore.Document, rep *xmlread.Report, enc xmlenc.Result, stats xmlscan.Stats) {
 	if enc.Unsupported != "" {
 		// As go-fast-html words it for the encoding its document declares.
 		doc.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,

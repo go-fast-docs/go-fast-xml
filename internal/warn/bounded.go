@@ -1,3 +1,5 @@
+// Package warn holds what the warnings of this library share: values held
+// to a bound when they are cleaned, and what cleaning changed.
 package warn
 
 import (

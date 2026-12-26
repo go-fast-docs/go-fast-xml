@@ -203,7 +203,7 @@ func (e *Engine) rekey(from, to uint64) {
 func (e *Engine) tableInNote(f *frame, t *table, end int64) {
 	s := f.resume
 	e.flushOwed(s)
-	b, ok := t.block(e, f.start, end)
+	b, ok := t.block(f.start, end)
 	// The table's text is the note's: the note's block pays for it.
 	t.refund(0)
 	if ok && b.Table != nil {

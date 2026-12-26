@@ -8,8 +8,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 )
 
-// Tests of the phase 3 integration: what the three profile branches'
-// engine changes do together.
+// Tests of what the engine's features for profiles do together.
 
 // TestProfileLabelBeforeTableInBlock: a label that is the first thing in
 // a paragraph after a table split it, followed by another table, is not
@@ -150,8 +149,8 @@ func TestProfileNothingDropped(t *testing.T) {
 
 // TestXIncludeReported: an xi:include element raises core's
 // input.external_reference in generic reading and in profile reading
-// (with and without a rule for it), as phase 1 reports external DTDs and
-// stylesheets; nothing is fetched and the href is kept as text.
+// (with and without a rule for it), as external DTDs and stylesheets are
+// reported; nothing is fetched and the href is kept as text.
 func TestXIncludeReported(t *testing.T) {
 	const xi = `xmlns:xi="http://www.w3.org/2001/XInclude"`
 	src := `<doc ` + xi + `><p>t</p><xi:include href="chapter2.xml" parse="xml"/></doc>`

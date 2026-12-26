@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/base64"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -290,7 +291,7 @@ func blockLevel(local string) bool { return blockNames[local] }
 // `/` or `!`, and later a `>`) or a character or entity reference (`&`
 // name `;`, `&#` digits `;`, `&#x` hex digits `;`).
 func HasMarkup(t []byte) bool {
-	for i := 0; i < len(t); i++ {
+	for i := range t {
 		switch t[i] {
 		case '<':
 			if i+1 < len(t) && (isLetter(t[i+1]) || t[i+1] == '/' || t[i+1] == '!') && bytes.IndexByte(t[i+2:], '>') >= 0 {
@@ -391,9 +392,9 @@ func (e *Engine) endDocument(f *frame, cstart, end int64) blockRef {
 	}
 	loc := ChildLoc{Part: e.out.Part.Number, Offset: f.start, Length: max(end-f.start, 0), Element: e.pathTo(f)}
 	depth := e.depthOf(f)
-	for i := len(e.anchors) - 1; i >= 0; i-- {
-		if e.anchors[i].depth < depth {
-			loc.Anchor = e.anchors[i].v
+	for _, v := range slices.Backward(e.anchors) {
+		if v.depth < depth {
+			loc.Anchor = v.v
 			break
 		}
 	}
@@ -458,9 +459,9 @@ func (e *Engine) endAttachment(f *frame, d *docCap, s *sink, end int64) blockRef
 	}
 	loc := ChildLoc{Part: e.out.Part.Number, Offset: f.start, Length: max(end-f.start, 0), Element: e.pathTo(f)}
 	depth := e.depthOf(f)
-	for i := len(e.anchors) - 1; i >= 0; i-- {
-		if e.anchors[i].depth < depth {
-			loc.Anchor = e.anchors[i].v
+	for _, v := range slices.Backward(e.anchors) {
+		if v.depth < depth {
+			loc.Anchor = v.v
 			break
 		}
 	}

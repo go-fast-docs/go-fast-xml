@@ -230,7 +230,7 @@ func TestRedefineAndCycles(t *testing.T) {
 func TestLimits(t *testing.T) {
 	dir := t.TempDir()
 	// Each file includes the next: a chain longer than MaxDepth.
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		os.WriteFile(filepath.Join(dir, "f"+string(rune('0'+i))+".xsd"), []byte(head+`><xs:include schemaLocation="f`+string(rune('1'+i))+`.xsd"/><xs:element name="e`+string(rune('0'+i))+`"/></xs:schema>`), 0o644)
 	}
 	s, err := Load(context.Background(), filepath.Join(dir, "f0.xsd"), Limits{MaxDepth: 3})
@@ -265,12 +265,12 @@ func TestWideSchema(t *testing.T) {
 	const wide = 600
 	var b strings.Builder
 	b.WriteString(head + `>`)
-	for i := 0; i < wide; i++ {
+	for i := range wide {
 		n := strings.Repeat("x", i%7+1) + itoa(i)
 		b.WriteString(`<xs:element name="` + n + `"><xs:complexType><xs:choice maxOccurs="unbounded"><xs:group ref="all"/></xs:choice></xs:complexType></xs:element>`)
 	}
 	b.WriteString(`<xs:group name="all"><xs:choice>`)
-	for i := 0; i < wide; i++ {
+	for i := range wide {
 		b.WriteString(`<xs:element ref="` + strings.Repeat("x", i%7+1) + itoa(i) + `"/>`)
 	}
 	b.WriteString(`</xs:choice></xs:group></xs:schema>`)

@@ -11,6 +11,7 @@ package draft
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/go-fast-docs/go-fast-xml/internal/xsd"
@@ -102,12 +103,7 @@ func lname(d *xsd.Decl) string {
 }
 
 func in(s string, set ...string) bool {
-	for _, x := range set {
-		if s == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(set, s)
 }
 
 func titleName(d *xsd.Decl) bool {
@@ -400,12 +396,7 @@ func (w *writer) container(d *xsd.Decl) *suggestion {
 }
 
 func (w *writer) parentSection(d *xsd.Decl) bool {
-	for _, p := range d.Parents {
-		if w.sectionLike(p) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(d.Parents, w.sectionLike)
 }
 
 func spans(d *xsd.Decl) []kv {

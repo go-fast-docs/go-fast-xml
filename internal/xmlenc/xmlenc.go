@@ -219,11 +219,11 @@ func declared(b []byte) string {
 		return ""
 	}
 	decl := b[5:end]
-	i := bytes.Index(decl, []byte("encoding"))
-	if i < 0 {
+	_, after, ok := bytes.Cut(decl, []byte("encoding"))
+	if !ok {
 		return ""
 	}
-	rest := bytes.TrimLeft(decl[i+len("encoding"):], " \t\r\n")
+	rest := bytes.TrimLeft(after, " \t\r\n")
 	if len(rest) == 0 || rest[0] != '=' {
 		return ""
 	}
@@ -326,10 +326,7 @@ func (d *Reader) Map(src io.ReaderAt, base int64, offs []int64) error {
 	var bi, limit int
 	var st charset.Decoder
 	for k, off := range offs {
-		i := sort.Search(len(d.cps), func(i int) bool { return d.cps[i].dec > off }) - 1
-		if i < 0 {
-			i = 0
-		}
+		i := max(sort.Search(len(d.cps), func(i int) bool { return d.cps[i].dec > off })-1, 0)
 		if i != ci {
 			ci = i
 			from, to := d.cps[i].src, d.usedSum
