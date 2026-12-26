@@ -860,7 +860,7 @@ func (e *Engine) StartElement(r *xmlread.Reader, el *xmlread.Element) {
 		// that could carry what its "display" declares; the attribute
 		// notes of what it holds do (attrNotes, endInline).
 		e.declared(f, rule)
-		if e.nested(f, el) {
+		if e.nested(f) {
 			return
 		}
 	} else {
@@ -1384,7 +1384,7 @@ func (e *Engine) flushStray() {
 
 // nested handles a rule's element inside a block's text. It reports true
 // when the element was taken into the text.
-func (e *Engine) nested(f *frame, el *xmlread.Element) bool {
+func (e *Engine) nested(f *frame) bool {
 	s := e.cur
 	r := f.rule
 	switch s.kind {
@@ -2079,9 +2079,9 @@ func (e *Engine) add(b gofastcore.Block, f *frame, own bool) blockRef {
 		if own && f != nil {
 			depth = e.depthOf(f)
 		}
-		for i := len(e.anchors) - 1; i >= 0; i-- {
-			if e.anchors[i].depth < depth {
-				set(AttrAnchorParent, e.anchors[i].v)
+		for _, v := range slices.Backward(e.anchors) {
+			if v.depth < depth {
+				set(AttrAnchorParent, v.v)
 				break
 			}
 		}
@@ -2560,7 +2560,7 @@ func (e *Engine) EndElement(r *xmlread.Reader, el *xmlread.Element, start, end i
 	case f.isDoc:
 		ref = e.endDocument(f, start, end)
 	case f.capture != nil && f.structRoot:
-		ref = e.endCapture(f, end)
+		e.endCapture(f, end)
 	case f.capture != nil:
 		if s := e.cur; s != nil && s.structure {
 			e.structEnd(s)
@@ -2794,7 +2794,7 @@ func (e *Engine) addStored(b gofastcore.Block) {
 
 // endCapture ends an element read for a value, and gives the value where
 // it goes.
-func (e *Engine) endCapture(f *frame, end int64) blockRef {
+func (e *Engine) endCapture(f *frame, end int64) {
 	s := f.sink
 	e.cur = f.prevCur
 	var v string
@@ -2845,7 +2845,6 @@ func (e *Engine) endCapture(f *frame, end int64) blockRef {
 			}
 		}
 	}
-	return blockRef{}
 }
 
 // fill gives a value read from a child to the use its owner has for it.
@@ -3053,7 +3052,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 		if t := f.table; t != nil && f.inNote {
 			e.tableInNote(f, t, end)
 		} else if t != nil {
-			if b, ok := t.block(e, f.start, end); ok {
+			if b, ok := t.block(f.start, end); ok {
 				f.ref = e.addTable(t, b, f, true)
 				e.placed(t.id, f.ref)
 				if r.Pairs != "" {
@@ -3069,7 +3068,7 @@ func (e *Engine) endRule(f *frame, end int64) blockRef {
 	case profile.AsSection:
 		if t := f.table; t != nil {
 			e.flushStray()
-			if b, ok := t.block(e, f.start, end); ok {
+			if b, ok := t.block(f.start, end); ok {
 				e.placed(t.id, e.addTable(t, b, f, false))
 			}
 		}

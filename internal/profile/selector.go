@@ -134,7 +134,7 @@ func ResolveName(name string, ns map[string]string, defaultNS string) (QName, er
 	if name == "" {
 		return QName{}, fmt.Errorf("missing name")
 	}
-	for _, part := range strings.Split(name, ":") {
+	for part := range strings.SplitSeq(name, ":") {
 		if part == "" || part[0] == '.' || part[0] == '-' || part[0] >= '0' && part[0] <= '9' {
 			return QName{}, fmt.Errorf("bad name %q", name)
 		}

@@ -317,11 +317,11 @@ func dropDetails(cells []gofastcore.CellDetail, n int) ([]gofastcore.CellDetail,
 
 // tableOf returns the table of the innermost open table element.
 func (e *Engine) tableOf() *table {
-	for i := len(e.frames) - 1; i >= 0; i-- {
-		if t := e.frames[i].table; t != nil {
+	for _, v := range slices.Backward(e.frames) {
+		if t := v.table; t != nil {
 			return t
 		}
-		if e.frames[i].cell {
+		if v.cell {
 			return nil
 		}
 	}
@@ -504,7 +504,7 @@ func (t *table) rowDone(start, end int64, anchor string) {
 // is false for a table with no cells, which gives back what it took from
 // the text budget. Where reading stopped inside the table, the block has
 // the rows read whole before that.
-func (t *table) block(e *Engine, start, end int64) (gofastcore.Block, bool) {
+func (t *table) block(start, end int64) (gofastcore.Block, bool) {
 	t.endRow()
 	if len(t.rows) == 0 || t.ncols == 0 {
 		t.refund(0)

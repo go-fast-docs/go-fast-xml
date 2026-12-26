@@ -108,7 +108,7 @@ func (c *transCase) sourceText(data []byte, used map[string]bool) (string, error
 					}
 				}
 			} else if k, ok := pathMatch(c.with, stack); ok {
-				for _, name := range strings.Fields(c.with[k]) {
+				for name := range strings.FieldsSeq(c.with[k]) {
 					for _, at := range tk.Attr {
 						if at.Name.Local == name {
 							a, used["@"+k] = a+noSpace(at.Value), true
@@ -157,7 +157,7 @@ func transDocTextN(doc *gofastcore.Document, n int) string {
 				// A child's attribute (target@state, bin-target@state)
 				// is one column whichever child gives it.
 				cols := map[string]bool{}
-				for _, n := range strings.Fields(x.Attrs[AttrAttribute]) {
+				for n := range strings.FieldsSeq(x.Attrs[AttrAttribute]) {
 					cols[n[strings.LastIndex(n, "@")+1:]] = true
 				}
 				skip := len(cols)
@@ -220,7 +220,7 @@ func rowCiteFrom(src []byte, doc *gofastcore.Document, first int) string {
 					if l := noSpace(gofastcore.ExpandLigatures(line)); strings.Contains(span, l) || strings.Contains(data, l) {
 						continue
 					}
-					for _, w := range strings.Fields(line) {
+					for w := range strings.FieldsSeq(line) {
 						if !strings.Contains(span, noSpace(w)) && !strings.Contains(raw, w) && !strings.Contains(xmlUnescape.Replace(raw), w) {
 							return fmt.Sprintf("table at %d: row %d: %q not in its span %q", x.Loc.Offset, i, line, around(raw, 0))
 						}

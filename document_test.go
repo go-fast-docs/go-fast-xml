@@ -79,7 +79,7 @@ func checkChildren(t *testing.T, src []byte, doc *gofastcore.Document) {
 	linked := map[int]bool{}
 	for _, b := range blocks(doc) {
 		if v := b.Attrs[AttrChildren]; v != "" {
-			for _, s := range strings.Split(v, ",") {
+			for s := range strings.SplitSeq(v, ",") {
 				n, err := strconv.Atoi(s)
 				i := n - 1 // numbered from 1
 				if err != nil || i < 0 || i >= len(doc.Children) || linked[i] {

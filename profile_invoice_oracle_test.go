@@ -163,7 +163,7 @@ func invoiceBody(doc *gofastcore.Document) (text string, inTable []bool, rows []
 						continue
 					}
 					// A cell's values on lines of their own are pieces.
-					for _, l := range strings.Split(c, "\n") {
+					for l := range strings.SplitSeq(c, "\n") {
 						add(l, true)
 					}
 				}
@@ -514,7 +514,7 @@ func invoiceRowText(data []byte, doc *gofastcore.Document) string {
 					if pairs && (ci == nameCol || ci == idCol) {
 						continue // checked by invoiceNames
 					}
-					for _, w := range strings.Fields(c) {
+					for w := range strings.FieldsSeq(c) {
 						if !strings.Contains(hay, w) {
 							return fmt.Sprintf("block %d row %d: %q is not in the row's source", bi, r, w)
 						}

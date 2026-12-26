@@ -1,7 +1,7 @@
 package gofastxml
 
-// Phase 5 review: a second case of our own for each finding whose review
-// test is narrow.
+// A second case for each defect whose test in review5_engine_test.go is
+// narrow.
 
 import (
 	"context"

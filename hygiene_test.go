@@ -62,7 +62,7 @@ func TestImports(t *testing.T) {
 			return nil // no Go files here
 		}
 		for _, imp := range append(append(pkg.Imports, pkg.TestImports...), pkg.XTestImports...) {
-			first := strings.Split(imp, "/")[0]
+			first, _, _ := strings.Cut(imp, "/")
 			if strings.Contains(first, ".") && !strings.HasPrefix(imp, "github.com/go-fast-docs/go-fast-") {
 				t.Errorf("%s imports %s", p, imp)
 			}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Says whether a change touches anything but documents: prints "true" or
 # "false". A pull request that changes only documents (a release: the
-# changelog, the README, bench/comparison.md) sits on code that passed
+# changelog, the README) sits on code that passed
 # every check as the change before it, and the tests and the fuzzing
 # need not run a second time on the same code.
 #

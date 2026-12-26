@@ -99,7 +99,7 @@ func TestDirectoryNames(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs.String())
 	}
 	var texts []string
-	for _, line := range strings.Split(out.String(), "\n") {
+	for line := range strings.SplitSeq(out.String(), "\n") {
 		if line != "" && !strings.HasPrefix(line, "==>") {
 			texts = append(texts, line)
 		}

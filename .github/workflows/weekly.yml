@@ -1,11 +1,10 @@
-name: Nightly
+name: Weekly
 
 # Every fuzz target of .github/fuzz-targets.txt for 10 minutes, each in a
 # job of its own, once a week and only while there is something new to
 # fuzz: on Mondays when the code changed since the last scheduled run that
 # fuzzed it and passed, on the first Monday of the month otherwise
-# (.github/scripts/fuzz-due.sh). The workflow keeps its name from when it
-# ran every night.
+# (.github/scripts/fuzz-due.sh).
 #
 # Until 2026-12-24 a run was due twice a week; the series used about
 # 6,600 runner minutes in a week with many changes. The longer fuzzing is

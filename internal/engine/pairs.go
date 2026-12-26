@@ -287,5 +287,5 @@ func (e *Engine) restBlock(t *table) (gofastcore.Block, bool) {
 		t.refund(0)
 		return gofastcore.Block{}, false
 	}
-	return t.block(e, start, end)
+	return t.block(start, end)
 }

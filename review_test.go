@@ -1,6 +1,6 @@
 package gofastxml
 
-// Tests of the phase 1 review's findings, by number.
+// Tests of what a review of the reader found, by number.
 
 import (
 	"context"

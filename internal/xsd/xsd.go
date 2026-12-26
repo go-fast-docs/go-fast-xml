@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -436,9 +437,7 @@ func (h *handler) StartElement(r *xmlread.Reader, e *xmlread.Element) {
 		}
 		if !cloned {
 			ns := make(map[string]string, len(scope)+1)
-			for k, v := range scope {
-				ns[k] = v
-			}
+			maps.Copy(ns, scope)
 			scope, cloned = ns, true
 		}
 		scope[prefix] = a.Value
@@ -499,8 +498,8 @@ func (h *handler) StartElement(r *xmlread.Reader, e *xmlread.Element) {
 // becomes the includer's.
 func (h *handler) resolve(scope map[string]string, v string) QName {
 	prefix, local := "", v
-	if i := strings.IndexByte(v, ':'); i >= 0 {
-		prefix, local = v[:i], v[i+1:]
+	if before, after, ok := strings.Cut(v, ":"); ok {
+		prefix, local = before, after
 	}
 	q := QName{URI: scope[prefix], Local: local}
 	if q.URI == "" && h.chameleon != "" {

@@ -20,10 +20,10 @@ func (p testPath) Attr(i int, q QName) (string, bool) {
 // path builds a path from the root: "a/b[x=1]/c".
 func path(s string) testPath {
 	var p testPath
-	for _, st := range strings.Split(s, "/") {
+	for st := range strings.SplitSeq(s, "/") {
 		name, rest, _ := strings.Cut(st, "[")
 		attrs := map[string]string{}
-		for _, kv := range strings.Split(strings.TrimSuffix(rest, "]"), ",") {
+		for kv := range strings.SplitSeq(strings.TrimSuffix(rest, "]"), ",") {
 			if k, v, ok := strings.Cut(kv, "="); ok {
 				attrs[k] = v
 			}

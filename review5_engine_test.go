@@ -1,7 +1,7 @@
 package gofastxml
 
-// Phase 5 review: one test per finding. Each fails today and passes when
-// the defect it names is fixed.
+// One test for each defect a review of the engine found. Each failed before
+// the defect it names was fixed.
 
 import (
 	"context"
@@ -45,18 +45,6 @@ func r5Alloc(t *testing.T, prof, src string, opts *gofastcore.Options) uint64 {
 	r5Extract(t, prof, src, opts)
 	runtime.ReadMemStats(&b)
 	return b.TotalAlloc - a.TotalAlloc
-}
-
-// r5Time returns the fastest of three readings of src with prof.
-func r5Time(t *testing.T, prof, src string) time.Duration {
-	t.Helper()
-	best := time.Duration(1 << 62)
-	for range 3 {
-		start := time.Now()
-		r5Extract(t, prof, src, nil)
-		best = min(best, time.Since(start))
-	}
-	return best
 }
 
 const r5Prof = `{"profile":"review5","format":1,"match":[{"root":"r"}],"rules":[
@@ -133,7 +121,7 @@ func TestReview5DoctypeUnclosedPI(t *testing.T) {
 // of a word ("abc<b>def</b>"). No block is cut now: the word is whole.
 func TestReview5LongParagraphCutMidWord(t *testing.T) {
 	for _, prof := range []string{"", r5Prof} {
-		for delta := 0; delta < 6; delta++ {
+		for delta := range 6 {
 			pre := strings.Repeat("wxyz ", (MaxCellBytes-6)/5) + strings.Repeat("q", delta) + " "
 			src := "<r><p>" + pre + "abc<b>def</b> tail</p></r>"
 			doc := r5Extract(t, prof, src, nil)
@@ -191,13 +179,16 @@ func TestReview5LookupKeyQuadratic(t *testing.T) {
 	prof := `{"profile":"review5k","format":1,"match":[{"root":"r"}],"rules":[
  {"match":"r","as":"transparent"},{"match":"d","as":"transparent"},
  {"match":"d[@c]/p","as":"block","kind":"paragraph"}]}`
-	doc := func(n int) string {
-		return `<r><d c="` + strings.Repeat("v", 32*n) + `">` + strings.Repeat("<p/>", n) + `</d></r>`
-	}
-	small := r5Time(t, prof, doc(2000))
-	large := r5Time(t, prof, doc(8000))
-	if ratio := float64(large) / float64(small); ratio > 8 {
-		t.Errorf("4x the input takes %.1fx the time (%v vs %v); want about 4x", ratio, large, small)
+	// Copied for each of the 400,000 elements, the value of 8 MiB would be
+	// 3 TB to copy, most of a minute; it takes a fraction of a second. The
+	// limit is far from both, so that a busy machine does not decide.
+	src := `<r><d c="` + strings.Repeat("v", 8<<20) + `">` + strings.Repeat("<p/>", 400_000) + `</d></r>`
+	start := time.Now()
+	r5Extract(t, prof, src, nil)
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("400,000 elements in one with a value of 8 MiB took %v", d)
+	} else {
+		t.Logf("%v", d)
 	}
 }
 
