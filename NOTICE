@@ -1,9 +1,16 @@
 go-fast-xml
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-xml, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-xml).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 The XML scanner, the character decoders and the table of HTML character
 names this library reads with are packages of go-fast-core (xmlscan,
-charset, entity), by the same author under the same MIT License. Up to
+charset, entity), by the same author under the same licence. Up to
 v0.4.1 this library held copies of them (internal/xmlscan,
 internal/charset, internal/entity); the provenance of their code and of
 their data tables is in go-fast-core's NOTICE.
