@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Says whether today's scheduled run is due: exits 0 if it is, 1 if not,
 # and says why. The workflow starts every Monday; a run is due
 #   - when the code changed since the last scheduled run that fuzzed it

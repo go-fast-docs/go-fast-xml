@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package draft writes a draft profile from what an XML Schema declares,
 // for a person to finish. Every rule it writes carries "review": true,
 // which the profile loader refuses: a draft is not a profile.

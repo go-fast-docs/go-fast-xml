@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 package gofastxml
 
 // One test for each defect a review of the engine found. Each failed before

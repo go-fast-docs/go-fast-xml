@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package profile loads and validates profiles (PROFILE_FORMAT.md): JSON
 // files that map the elements of one XML schema to the shared model. A
 // loaded profile is immutable and safe for concurrent use.

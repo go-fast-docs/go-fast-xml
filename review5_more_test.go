@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 package gofastxml
 
 // A second case for each defect whose test in review5_engine_test.go is

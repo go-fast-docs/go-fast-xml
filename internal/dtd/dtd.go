@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dtd reads a document type declaration for what an XML reader
 // that loads nothing needs from it: the external subset's identifiers and
 // the general entities the internal subset declares. Element, attribute

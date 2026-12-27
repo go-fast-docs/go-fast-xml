@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Tests release-changelog.sh and check-changelog.sh on small repositories
 # made for the purpose. Run from anywhere; CI runs it.
 set -euo pipefail

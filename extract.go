@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gofastxml extracts text from XML documents of any schema into
 // go-fast-core's shared document model.
 //

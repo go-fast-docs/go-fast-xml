@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package engine reads a document with a profile (PROFILE_FORMAT.md): it
 // consumes the element events of package xmlread, as the generic reader
 // does, and makes the blocks the profile's rules say. Elements with no

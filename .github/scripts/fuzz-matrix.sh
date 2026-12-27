@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Prints the fuzz targets of .github/fuzz-targets.txt as the JSON list
 # that a workflow's matrix takes:
 #   [{"pkg":"./internal/syntax","target":"FuzzParser","tags":""},...]
