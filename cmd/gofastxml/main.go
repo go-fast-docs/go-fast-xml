@@ -62,7 +62,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		cs         = flags.String("charset", "", "the encoding of every input, as a MIME charset label gives it (windows-1251, shift_jis), used whatever the XML declaration names; a byte order mark overrides it. A label naming no encoding decoded here is ignored, with the warning xml.charset_unsupported")
 		draftFrom  = flags.String("draft-profile", "", "read this XML Schema (XSD) and write a draft profile for a person to finish (to -o or standard output), then exit; includes and imports are read from disk only, nothing is fetched")
 	)
-	// The flags shared by every go-fast command (go-fast-core's README,
+	// The flags shared by every go-fast command (go-fast-core's documentation,
 	// "Commands"). Those for pictures are left out: an XML document names
 	// its pictures and holds none.
 	gofastcore.AddSpansFlag(flags, "")

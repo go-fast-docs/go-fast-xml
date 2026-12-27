@@ -61,7 +61,7 @@ Atom `generator@uri` and `@version` are in `Extra` alone.
 
 ## Embedded documents
 
-See the README, "Embedded documents". The child's name is
+See [Embedded documents](../docs/embedded.md). The child's name is
 `item/description#<guid>`; the item's heading carries `children`; each
 child carries `xml.parent_offset`, `xml.parent_length`,
 `xml.parent_anchor`, `xml.parent_element`. Without a child extractor,

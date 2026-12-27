@@ -2002,7 +2002,7 @@ func (e *Engine) endPart() {
 //
 // An attribute note has no Display reason of its own and carries those
 // the file declares for the element its attribute is on (go-fast-core's
-// README, note types). One added with that element's frame gets them
+// documentation, note types). One added with that element's frame gets them
 // here. One a block holds until it ends (sink.after) is added with the
 // block's frame, which may not have them all: an element with a
 // "display" taken into the text of a cell or of a block (nested) makes

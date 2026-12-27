@@ -1,5 +1,5 @@
 // Package generic builds blocks from XML with no knowledge of its schema
-// (README, "How XML maps without a profile"), and holds the part writer every consumer of
+// (docs/generic.md), and holds the part writer every consumer of
 // element events shares.
 //
 // An element that directly contains character data other than white
@@ -16,7 +16,7 @@
 // budget: what waits is text the document will hold. When the text that
 // waits, or the block being built, would pass what the budget has left,
 // the text is cut there and reading stops (Out.Full); no block is cut
-// into pieces (go-fast is not a text splitter: go-fast-core's README,
+// into pieces (go-fast is not a text splitter: go-fast-core's documentation,
 // Series conventions).
 package generic
 
@@ -109,7 +109,7 @@ type Out struct {
 	// Scanner, when set, is the scanner of the reading: Append counts in
 	// EntityBlocks the blocks it appends while the scanner reads the
 	// replacement of an entity reference, which the decode budget pays
-	// for (README, Entities).
+	// for (docs/encodings.md, Entities).
 	Scanner      *xmlscan.Scanner
 	EntityBlocks int64
 	// UTF8: the file is UTF-8, its bytes the text's (see WordMark).

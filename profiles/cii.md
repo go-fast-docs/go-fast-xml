@@ -69,8 +69,8 @@ each is a table of one row (`one_row`), not one table for all.
 124 CII files read with `cii`; 82 UBL with `ubl`; 17 generic (16 ZUGFeRD
 1.0, 1 `CBFBUY` invoice). One of the CII files declares
 `encoding="utf-8-w/o-bom"`, a label that names no encoding: it is read as
-UTF-8, which its bytes are, with `xml.charset_unsupported` (the README's
-rule for unknown encoding labels).
+UTF-8, which its bytes are, with `xml.charset_unsupported` (the rule for unknown encoding labels in
+[Encodings](../docs/encodings.md)).
 
 Measured by `TestInvoiceCorpus` and `TestInvoiceOracles` at this commit:
 
