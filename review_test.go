@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 package gofastxml
 
 // Tests of what a review of the reader found, by number.

@@ -150,6 +150,8 @@ jobs:
             echo "::error::Phrasing these projects do not use (.github/banned-phrases.txt): rephrase it."
             exit 1
           fi
+      - name: Every source file names its licence
+        run: .github/scripts/licence-headers.sh
 
   # The one check of this workflow that the branch ruleset requires: every
   # job above passed or was skipped. Matrix entries name versions, which

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Fetches what earlier runs of a fuzz target found, the inputs that reach
 # new code, from the newest artifact that a run on main kept of it:
 #   fuzz-corpus.sh <package> <target> <corpus directory> [build tags]

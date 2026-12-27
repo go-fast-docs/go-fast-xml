@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Says whether a change touches anything but documents: prints "true" or
 # "false". A pull request that changes only documents (a release: the
 # changelog, the README) sits on code that passed

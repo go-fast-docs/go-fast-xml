@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package xsd reads an XML Schema (XSD 1.0) as data, with this module's
 // own XML reader, far enough to say what elements a schema declares and
 // what each may contain: global and local elements, named and anonymous

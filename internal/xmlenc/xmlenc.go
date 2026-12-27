@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package xmlenc decides the character encoding of an XML document and
 // decodes it to UTF-8 as a stream.
 //

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # release-changelog.sh HEADING [DIR]
 #
 # Joins the entries of changelog.d (one file per pull request) into

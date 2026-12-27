@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # check-changelog.sh BASE [HEAD]
 #
 # Fails when the commits from BASE to HEAD (default: HEAD) add to

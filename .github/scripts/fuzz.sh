@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Fuzzes one target for a while, starting from what earlier runs found:
 #   fuzz.sh <package> <target> <time> <corpus directory> [build tags]
 # The inputs that reach new code are added to the corpus directory, which

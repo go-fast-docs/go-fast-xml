@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package xmlread turns the scanner's tokens into element events for a
 // consumer that builds blocks, and keeps what every consumer needs: the
 // stack of open elements with their names, namespaces, attributes,

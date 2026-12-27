@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package generic builds blocks from XML with no knowledge of its schema
 // (docs/generic.md), and holds the part writer every consumer of
 // element events shares.
