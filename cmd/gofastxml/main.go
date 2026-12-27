@@ -12,8 +12,8 @@
 // standard error, and the exit status is 1 if any input could not be
 // read.
 //
-// Its shape follows go-fast-odf's command gofastodf (same author, MIT
-// License).
+// Its shape follows go-fast-odf's command gofastodf (same author and
+// licence).
 package main
 
 import (
