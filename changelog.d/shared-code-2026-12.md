@@ -1,2 +1,0 @@
-- **The counting of what cleaning changed comes from go-fast-core** (`loss`), and the command's `-timeout` too. What the library gives is the same.
-- **On go-fast-core v0.16.0** (was v0.15.2), which counts a reference to white space outside the root element of an XML file (`&#32;`) as text outside it.

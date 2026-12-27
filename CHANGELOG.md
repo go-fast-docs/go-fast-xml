@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.22.2 (2026-12-27)
+
+- **The command is built with go-fast-html v0.20.3.** Its go.mod still named older releases, so a command installed from this repository read embedded documents as those did.
+- **`TestReview5LookupKeyQuadratic` no longer fails on a busy machine.** It compared two times; it now reads an input that took 29 seconds before the fix it guards, and must take less than 10.
+- **The comparison with other tools is the one of the series.** The older one of this repository (`bench/`) is removed; the README links to the figures measured with gofast v0.16.0.
+- **The profile `service-public` has a page of its own** (`profiles/service-public.md`), as the others have; its table was in the README.
+- **`SECURITY.md`** says what the library promises about files from strangers, what it leaves to the caller, and how to report a problem.
+- **The package documentation has an example that runs** (`ExampleExtract`).
+- **Comments and names say what is so now.** Comments that named phases of the work, tests that no longer exist or people are corrected, and parameters, results and functions nothing used are gone.
+- **The code is written as Go 1.26 has it.** `go fix` was run over it (`min` and `max`, ranges over numbers and the like). Nothing it gives changes.
+- **The workflow that fuzzes is named Weekly.** It was still named Nightly, and has run once a week since 2026-12-24.
+- **The counting of what cleaning changed comes from go-fast-core** (`loss`), and the command's `-timeout` too. What the library gives is the same.
+- **On go-fast-core v0.16.0** (was v0.15.2), which counts a reference to white space outside the root element of an XML file (`&#32;`) as text outside it.
+- **The README is short, and what it said in detail is in `docs`**, in a file for each subject: the command, the library, how each kind of file maps, the warnings, the limits, speed. The detailed text is what it was, but for its references to other sections, which are links now.
+
 ## v0.22.1 (2026-12-25)
 
 - **The first XML file of a process is read about 28 ms sooner.** All 26 built-in profiles were compiled at the first file; now only those for the root element the file has, once each: none for XML no profile is for, one of 0.7 ms for a feed, and at most 5 ms (`akn`).
