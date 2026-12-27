@@ -23,10 +23,10 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/loss"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-xml/internal/engine"
 	"github.com/go-fast-docs/go-fast-xml/internal/generic"
-	"github.com/go-fast-docs/go-fast-xml/internal/warn"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlenc"
 	"github.com/go-fast-docs/go-fast-xml/internal/xmlread"
 )
@@ -536,14 +536,14 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		if p == last {
 			n.Add(out.Cleaned.Rest)
 		}
-		warn.Cleaned(p.Warn, n, "")
+		loss.Cleaned(p.Warn, n, "")
 		p.Finish()
 		doc.Parts = append(doc.Parts, *p)
 	}
 	if d.eng != nil {
 		children(doc, d.eng)
 	}
-	warn.Cleaned(doc.Warn, cleanedMetadata(&doc.Metadata, &out.Cleaned, d.eng), "the document's metadata")
+	loss.Cleaned(doc.Warn, cleanedMetadata(&doc.Metadata, &out.Cleaned, d.eng), "the document's metadata")
 	if len(doc.Parts) == 0 {
 		return nil, fmt.Errorf("gofastxml: the document has %d parts, none selected: %w", len(parts), gofastcore.ErrNoPartsSelected)
 	}
