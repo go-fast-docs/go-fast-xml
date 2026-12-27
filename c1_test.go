@@ -99,7 +99,7 @@ func TestC1NotInADeclaredEncoding(t *testing.T) {
 // U+0085 is the ellipsis, not white space and not a line end, in XML 1.0
 // and in XML 1.1 alike, written as itself or as a reference. XML 1.1
 // takes one written as itself as a line end: this library departs from
-// it there, by go-fast-core's rule (its README, "U+0085 is the ellipsis").
+// it there, by go-fast-core's rule (its documentation, "U+0085 is the ellipsis").
 // XML's own white space stays what it is: U+0085 between two attributes
 // separates nothing.
 func TestU0085IsNotWhiteSpace(t *testing.T) {

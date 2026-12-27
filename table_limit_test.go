@@ -503,7 +503,7 @@ func subsequence(a, b []string) bool {
 	return len(a) == 0
 }
 
-// blockCost is what a block takes from the text budget (README, Limits).
+// blockCost is what a block takes from the text budget (docs/limits.md).
 func blockCost(b *gofastcore.Block) int64 {
 	cost := gofastcore.BlockCost + int64(len(b.Text)+len(b.Marker)+len(b.Language))
 	for k, v := range b.Attrs {

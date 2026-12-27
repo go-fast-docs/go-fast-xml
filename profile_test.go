@@ -510,7 +510,7 @@ func TestImageHref(t *testing.T) {
 }
 
 // Every key a built-in profile names for Attrs or Metadata.Extra carries
-// one of its prefixes (README, "The built-in profiles"), so that it
+// one of its prefixes (docs/profiles.md, "The built-in profiles"), so that it
 // cannot collide with core's keys or another profile's. The exceptions
 // are the file's own qualified names, kept as written (dc:title,
 // ukm:Year, lims:fid), and the core keys a rule may set (a code block's

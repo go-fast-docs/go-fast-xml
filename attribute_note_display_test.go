@@ -10,7 +10,7 @@ import (
 // reason of its own and carries the reasons the file declares for the
 // element its attribute is on, by a profile's "display" rule on that
 // element or on one around it, as a block of the element's content
-// does (go-fast-core's README, note types). The engine sets none of
+// does (go-fast-core's documentation, note types). The engine sets none of
 // its own on the note. Every
 // attribute note profile reading gives is read here: of an element with
 // no rule, standing alone and inside a block, a list item, a cell, a

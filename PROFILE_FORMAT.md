@@ -2,7 +2,7 @@
 
 A profile tells go-fast-xml what the elements of one XML schema mean: which
 element is a heading, a paragraph, a list, a table, a link, a piece of
-metadata. Without one, a file is read generically (see the README). This
+metadata. Without one, a file is read generically (see [XML without a profile](docs/generic.md)). This
 is the format of profile version 1, as signed off on 2026-11-23 (part A
 of the design document), written as instructions. The few keys added
 while building the Service-Public profile are marked **(added)** and
@@ -50,7 +50,7 @@ profile is loaded, so that a typo cannot silently change the output.
 
 A rule may carry `"note"` (a string, for people; not read). A rule with
 `"review": true` is refused: it is a suggestion in a draft written by
-`gofastxml -draft-profile` (README, "Drafting a profile from an XSD"),
+`gofastxml -draft-profile` ([Drafting a profile from an XSD](docs/drafting.md)),
 and a draft is not a profile until each rule is reviewed and its mark
 removed. `"review": false` is accepted and means nothing.
 

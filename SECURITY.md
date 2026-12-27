@@ -29,12 +29,12 @@ Any of the following is a bug to report, whatever the file:
 
 ## What the caller decides
 
-- **Limits.** The README's [Limits](README.md#limits) lists every limit, its
+- **Limits.** [Limits](docs/limits.md) lists every limit, its
   default and what happens at it. The defaults are set so that no real file
   is refused. The limit on text grows with the size of the file, so a
   service that reads files from strangers sets `Limits.MaxTextBytes`
   itself: a document may take 16 times that limit in memory (go-fast-core's
-  README, "How much text a file may become").
+  documentation, "How much text a file may become").
 - **Time.** The library sets no limit of its own. Give `Extract` a context
   with a deadline.
 - **Embedded files.** They are read only by the extractor the caller gives

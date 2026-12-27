@@ -4,7 +4,7 @@
 // The document is read as a stream: besides the document returned,
 // memory is bounded by fixed bounds (one tag, one block, the blocks
 // waiting for an undecided element), not by the file. Nothing a file refers to is loaded or run: no
-// external DTD, entity, schema, stylesheet or XInclude. See README.md for
+// external DTD, entity, schema, stylesheet or XInclude. See docs/generic.md and docs/profiles.md for
 // how XML maps to the model.
 package gofastxml
 
@@ -288,7 +288,7 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 // reason; its
 // AttrAttribute is the name of the attribute or child element the
 // format keeps the text in. The other blocks are those of a reading
-// with images, in the same order (the README, "Without images").
+// with images, in the same order (docs/profiles.md, "Without images").
 func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	return e.extract(ctx, r, size, opts, nil)
 }

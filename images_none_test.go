@@ -159,7 +159,7 @@ func TestImagesNoneReadsWhatTheImageRuleReads(t *testing.T) {
 // TestImagesNoneKeepsAlternativeText: with Options.Images = ImagesNone
 // there is no image block, and an image's alternative text is a note of
 // type attribute where the image stood, with the name the rule's "alt"
-// reads in "attribute" (go-fast-core's README, The model and Options).
+// reads in "attribute" (go-fast-core's documentation, The model and Options).
 // Before, the text read from an attribute was lost, and the text read
 // from a child was a paragraph of generic reading, after the blocks of
 // the image's other children. With images on nothing changes.
