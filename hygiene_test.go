@@ -1,4 +1,4 @@
-// Copied from go-fast-odf's hygiene_test.go (same author, MIT License).
+// Copied from go-fast-odf's hygiene_test.go (same author and licence).
 
 package gofastxml
 
