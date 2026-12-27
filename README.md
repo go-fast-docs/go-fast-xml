@@ -100,4 +100,6 @@ The documentation of each function is on [pkg.go.dev](https://pkg.go.dev/github.
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE), with the credits to keep in [NOTICE](NOTICE). Releases up to v0.22.2 were published under the MIT License and stay under it. The licence does not cover the go-fast name and logo: [TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md) says what they may be used for. NOTICE also says what the profiles were written from.
+go-fast-xml is licensed under the [Apache License 2.0](LICENSE). Attribution notices are in [NOTICE](NOTICE). Versions up to v0.22.2 were released under the MIT License.
+
+The go-fast name and logo are not covered by the licence. See the [trademark policy](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md).

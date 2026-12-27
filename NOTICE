@@ -4,9 +4,10 @@ Copyright 2025-2026 Andrew O'Shei
 This product includes go-fast-xml, created by Andrew O'Shei
 (https://github.com/go-fast-docs/go-fast-xml).
 
-Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
-does not cover the go-fast name and logo; what they may be used for is in
-https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The go-fast name and logo are not covered by the licence. See the trademark
+policy: https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 The XML scanner, the character decoders and the table of HTML character
 names this library reads with are packages of go-fast-core (xmlscan,
