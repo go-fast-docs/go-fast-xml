@@ -9,7 +9,7 @@ gofastxml [flags] file-or-directory...
   -format json|markdown|html|text  -attributes=false  -o file  -quiet  -version
   -profile NAME|FILE|none  -profiles  -spans  -charset NAME
   -draft-profile schema.xsd
-  -furniture  -stored[=kinds]  -part-markers  -loc-markers  -fragment  -children  -exclude-display[=reasons]  -emphasis=false
+  -furniture  -stored[=kinds]  -part-markers  -loc-markers  -fragment  -children  -exclude-display[=reasons]  -exclude-notes[=kinds]  -emphasis=false
   -max-input-bytes N  -max-decoded-bytes N  -max-text-bytes N  -timeout D
 ```
 

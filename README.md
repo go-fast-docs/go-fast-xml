@@ -2,7 +2,7 @@
 
 Reads XML of any schema into structured documents. For 26 schemas it knows what the elements mean and gives headings, lists, tables and notes; any other is read by its structure. The library uses the standard library and go-fast-core only.
 
-**Status: v0.22.2 (2026-12-27), on go-fast-core v0.16.0 (schema 0.5).** The module is before v1.0: a minor version may change the Go API. What changed in each release is in [CHANGELOG.md](CHANGELOG.md), and what is not yet released in [`changelog.d`](changelog.d).
+**Status: v0.23.0 (2026-12-27), on go-fast-core v0.19.0 (schema 0.5).** The module is before v1.0: a minor version may change the Go API. What changed in each release is in [CHANGELOG.md](CHANGELOG.md), and what is not yet released in [`changelog.d`](changelog.d).
 
 ## What it reads
 
@@ -57,6 +57,7 @@ gofastxml feeds/ > feeds.jsonl                 # every XML file below a folder, 
 | `-profile` | the name of a profile, a profile file, or `none`; `-profiles` lists them |
 | `-attributes=false` | without a profile, leave the values of attributes out |
 | `-spans` | bold, italic and links as spans in JSON; Markdown and HTML have them anyway |
+| `-exclude-notes` | leave out comments, deleted text and other notes |
 | `-stored` | include what the file keeps but shows nowhere (the comments of the file) |
 | `-children=separate` | write each embedded file as a document of its own |
 | `-timeout 10s` | the longest one file may take (30 s by default) |
